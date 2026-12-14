@@ -49,56 +49,6 @@ One Model, two front-ends. The Qt Widgets app is built with **MVP**, the QML app
 | `WareHound_app`          | presentation, Widgets, Charts   | Widgets GUI (MVP view)                                       |
 | `WareHoundQml`           | presentation, Quick, Controls 2 | QML GUI (MVVM view)                                          |
 
-## MVC → MVP → MVVM
-
-The same screen, three ways to split it. WareHound keeps Qt's Model/View for the packet table in all three, and differs in who owns the *UI logic*: what is enabled, what the filter field shows, what the status bar says.
-
-```
- MVC (Qt Model/View)                 MVP (Passive View)                  MVVM
- ───────────────────                 ──────────────────                  ────
- ┌──────────┐ edits ┌────────────┐   ┌──────────┐ on*()  ┌───────────┐   ┌──────────┐ binds  ┌───────────┐
- │   View   │──────▶│ Controller │   │MainWindow│───────▶│ Presenter │   │   QML    │───────▶│ ViewModel │
- │ (widget) │       └─────┬──────┘   │  IView   │◀───────│           │   │   View   │◀───────│ Q_PROPERTY│
- └────▲─────┘             │          └──────────┘ show*()└─────┬─────┘   └──────────┘ NOTIFY └─────┬─────┘
-      │ dataChanged ┌─────▼──────┐                             │                                   │
-      └─────────────│   Model    │                       ┌─────▼─────┐                       ┌─────▼─────┐
-                    └────────────┘                       │   Model   │                       │   Model   │
-                                                         └───────────┘                       └───────────┘
- logic: inside the widget            logic: CapturePresenter             logic: CaptureViewModel
- test:  needs a running GUI          test:  with a FakeView              test:  via QObject::property()
-```
-
-**MVP (Widgets).** `MainWindow` implements `ICaptureView` (`showControls`, `showFilterState`, `showStatus`, …) and forwards intents (`onStartRequested`, `onFilterEdited`, …). Nothing in it decides anything. `tst_presenter` drives `CapturePresenter` with a recording `FakeView` and a fake capture source:
-
-```
- FakeView ◀── show*() ── CapturePresenter ── start(options) ──▶ CaptureController ──▶ FakeSource
-                                ▲                                                     deliver(3 tcp, 2 udp)
- test: onFilterEdited("(tcp") ──┘  → expect FilterState::Invalid at char 4, nothing applied
-       onFilterEdited("dns"),  wait 250 ms → expect "Shown: 2 / 5", undo → "Shown: 5 / 5"
-```
-
-**MVVM (QML).** `CaptureViewModel` exposes `Q_PROPERTY`s with `NOTIFY` signals (Ezust: *QMetaObject, properties and reflection*) and `Q_INVOKABLE` commands. QML binds `text: Capture.filterText`, `enabled: Capture.canStart`, `model: Capture.packets` and never sees C++ types beyond those. `tst_view_model` checks the contract through `property()`/`setProperty()` and `QSignalSpy`, which is exactly what the QML engine uses.
-
-Both front-ends save and restore the same `SessionMemento`, so a filter set in one app is there when you open the other.
-
-### Patterns (Ezust, *Introduction to Design Patterns in C++ with Qt*)
-
-| Pattern                  | Where                                                         |
-|--------------------------|---------------------------------------------------------------|
-| Model/View (MVC)         | `PacketTableModel` + `PacketFilterProxy` + `QTableView` / QML `TableView` |
-| Observer                 | signals/slots between every layer; `NOTIFY` for QML bindings  |
-| Façade                   | `CaptureController`                                           |
-| Command                  | `SetFilterCommand` on `QUndoStack` (`mergeWith`), `QAction`   |
-| Memento                  | `SessionMemento` and the Widgets layout, in `QSettings`       |
-| Abstract Factory         | `CaptureBackendFactory` → `ICaptureSource`                    |
-| Factory Method           | `ExporterRegistry`                                            |
-| Composite                | `PacketLayer` tree, the `filter::Node` AST                    |
-| Visitor / Interpreter    | `std::visit` over the filter AST                              |
-| Serializer               | CSV / text / JSON Lines exporters                             |
-| Reflection (QMetaObject) | `Q_PROPERTY` / `Q_INVOKABLE` / `Q_ENUM` of the view-model     |
-| Flyweight                | `Packet` as `QSharedDataPointer`                              |
-| Template Method, Strategy, Adapter | capture sources, reactor backends, libsniffer       |
-| Dependency Injection     | `CaptureController(lister, factory)` for fake sources in tests |
 
 ## Threads
 
