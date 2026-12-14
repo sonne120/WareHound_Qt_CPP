@@ -61,4 +61,4 @@ QString TrafficStats::formatBytes(quint64 bytes)
     return QStringLiteral("%1 B").arg(bytes);
 }
 
-} // namespace wh
+}

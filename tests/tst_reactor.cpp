@@ -22,7 +22,6 @@ class TestReactor : public QObject
     }
 
 private slots:
-    // The same suite runs against every backend available on this OS.
     void backends_data()
     {
         QTest::addColumn<Reactor::Backend>("backend");
@@ -43,7 +42,7 @@ private slots:
             QCOMPARE(::read(rd.get(), buf, sizeof buf), ssize_t(3));
             ++calls;
         });
-        QCOMPARE(r.poll(10ms), 0);                              // nothing yet: times out
+        QCOMPARE(r.poll(10ms), 0);
         QCOMPARE(::write(wr.get(), "abc", 3), ssize_t(3));
         QCOMPARE(r.poll(1000ms), 1);
         QCOMPARE(calls, 1);
@@ -57,7 +56,6 @@ private slots:
         auto [rd1, wr1] = makePipe();
         auto [rd2, wr2] = makePipe();
         int second = 0;
-        // Whichever fires first removes the other: the other must not be called.
         r.add(rd1.get(), Event::Readable, [&, fd2 = rd2.get(), fd1 = rd1.get()](std::uint32_t) { r.remove(fd2); r.remove(fd1); });
         r.add(rd2.get(), Event::Readable, [&, fd2 = rd2.get(), fd1 = rd1.get()](std::uint32_t) { ++second; r.remove(fd1); r.remove(fd2); });
         ::write(wr1.get(), "x", 1);
@@ -85,11 +83,11 @@ private slots:
         QFETCH(Reactor::Backend, backend);
         Reactor r(backend);
         std::atomic<int> tasks{0};
-        std::thread t([&] { r.run(); });              // blocks in epoll_wait/kevent/poll forever
+        std::thread t([&] { r.run(); });
         for (int i = 0; i < 100; ++i) r.post([&] { ++tasks; });
         QTRY_COMPARE(tasks.load(), 100);
         r.stop();
-        t.join();                                     // would hang if the wake-up did not work
+        t.join();
         QVERIFY(r.stopRequested());
     }
 };

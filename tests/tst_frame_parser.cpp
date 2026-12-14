@@ -32,7 +32,7 @@ private slots:
 
     void vlanTaggedUdpDns()
     {
-        const Packet p = parse(test::ethernetIpv4(17, 8, 53000, 53, 0, /*vlan*/ true));
+        const Packet p = parse(test::ethernetIpv4(17, 8, 53000, 53, 0,  true));
         QCOMPARE(p->protocol, QStringLiteral("DNS"));
         QCOMPARE(p->dstPort, quint16(53));
     }
@@ -57,7 +57,7 @@ private slots:
     void nonFirstFragmentHasNoPorts()
     {
         QByteArray f = test::ethernetIpv4(6, 20, 1234, 80, TcpFlag::SYN);
-        test::put16(f, 14 + 6, 0x0010);                         // fragment offset 16
+        test::put16(f, 14 + 6, 0x0010);
         const Packet p = parse(f);
         QCOMPARE(p->srcPort, quint16(0));
         QVERIFY(p->info.endsWith(QStringLiteral("(fragment)")));
@@ -66,13 +66,12 @@ private slots:
     void bsdLoopbackLinkType()
     {
         const QByteArray eth = test::ethernetIpv4(17, 8, 1, 2);
-        QByteArray f = QByteArray("\x02\x00\x00\x00", 4) + eth.mid(14);    // AF_INET, little-endian host
+        QByteArray f = QByteArray("\x02\x00\x00\x00", 4) + eth.mid(14);
         const Packet p = parse(f, LinkType::Null);
         QCOMPARE(p->protocol, QStringLiteral("UDP"));
         QCOMPARE(p->srcIp, QStringLiteral("10.0.0.1"));
     }
 
-    // Every prefix of a valid frame must parse without crashing (fuzz-lite).
     void truncatedFramesNeverCrash()
     {
         const QByteArray frames[] = {test::ethernetIpv4(6, 20, 1, 2), test::ethernetIpv6Udp(1, 2, true), test::arpRequest()};

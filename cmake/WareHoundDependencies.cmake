@@ -1,4 +1,3 @@
-# ---- libpcap ---------------------------------------------------------------
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
     pkg_check_modules(PCAP QUIET IMPORTED_TARGET libpcap)
@@ -16,11 +15,6 @@ else()
     target_link_libraries(warehound_pcap INTERFACE ${PCAP_LIBRARY})
 endif()
 
-# ---- libsniffer (optional backend) -----------------------------------------
-# Pinned to a commit for reproducible builds. Its own CMakeLists is skipped
-# (SOURCE_SUBDIR points to a folder without one) because it unconditionally
-# requires GTest and builds examples; we compile just the capture sources.
-# Use a local checkout with -DFETCHCONTENT_SOURCE_DIR_LIBSNIFFER=/path.
 if(WAREHOUND_WITH_LIBSNIFFER)
     include(FetchContent)
     FetchContent_Declare(libsniffer

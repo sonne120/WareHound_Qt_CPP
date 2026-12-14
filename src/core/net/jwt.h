@@ -1,7 +1,4 @@
 // SPDX-License-Identifier: MIT
-// Minimal HS256 JWT signing/verification on Qt Core (tutorial, chapter 21).
-// Checks: fixed algorithm, constant-time signature compare, exp/nbf with
-// leeway, issuer and audience.
 #pragma once
 
 #include <QJsonObject>
@@ -32,4 +29,4 @@ struct Verifier
     std::variant<Principal, QString> verify(const QByteArray &token) const;
 };
 
-} // namespace wh::net::jwt
+}

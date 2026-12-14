@@ -38,7 +38,7 @@ QGroupBox *boxed(const QString &title, QWidget *w)
     return box;
 }
 
-} // namespace
+}
 
 StatsPanel::StatsPanel(QWidget *parent) : QWidget(parent)
 {
@@ -76,7 +76,7 @@ StatsPanel::StatsPanel(QWidget *parent) : QWidget(parent)
     m_talkers = new QHorizontalBarSeries;
     talk->addSeries(m_talkers);
     m_talkersY = new QBarCategoryAxis;
-    QFont small = m_talkersY->labelsFont();                 // eight IPv4/IPv6 labels must fit unelided
+    QFont small = m_talkersY->labelsFont();
     small.setPointSizeF(small.pointSizeF() * 0.85);
     m_talkersY->setLabelsFont(small);
     m_talkersX = new QValueAxis;
@@ -112,7 +112,6 @@ void StatsPanel::render(const TrafficStats &s, const capture::CaptureCounters &c
                            .arg(s.uniqueTalkers()).arg(s.protocolCount())
                            .arg(c.kernelDropped).arg(c.queueDropped));
 
-    // packets/sec: newest sample at x = 0
     QList<QPointF> pts;
     const auto &h = s.packetsPerSecond();
     double maxY = 1;
@@ -134,7 +133,7 @@ void StatsPanel::render(const TrafficStats &s, const capture::CaptureCounters &c
     QStringList cats;
     double maxX = 1;
     const QList<RankedRow> talkers = s.topTalkers(8);
-    for (auto it = talkers.crbegin(); it != talkers.crend(); ++it) {     // axis lists bottom-up
+    for (auto it = talkers.crbegin(); it != talkers.crend(); ++it) {
         *set << double(it->counter.packets);
         cats << it->key;
         maxX = std::max(maxX, double(it->counter.packets));
@@ -158,4 +157,4 @@ void StatsPanel::render(const TrafficStats &s, const capture::CaptureCounters &c
     }
 }
 
-} // namespace wh
+}

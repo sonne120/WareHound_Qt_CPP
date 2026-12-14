@@ -6,9 +6,6 @@
 
 namespace wh {
 
-// Command pattern (Ezust 10.5): every applied display filter is an undoable
-// command, so Edit -> Undo walks back through filter history. Consecutive
-// edits within one typing session merge into a single step (mergeWith).
 class SetFilterCommand : public QUndoCommand
 {
 public:
@@ -26,7 +23,7 @@ public:
     bool mergeWith(const QUndoCommand *other) override
     {
         const auto *o = static_cast<const SetFilterCommand *>(other);
-        if (!o->m_after.startsWith(m_after) && !m_after.startsWith(o->m_after)) return false;  // new thought, new step
+        if (!o->m_after.startsWith(m_after) && !m_after.startsWith(o->m_after)) return false;
         m_after = o->m_after;
         setText(o->text());
         return true;
@@ -37,4 +34,4 @@ private:
     Apply   m_apply;
 };
 
-} // namespace wh
+}

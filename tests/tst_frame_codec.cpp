@@ -16,7 +16,7 @@ private slots:
         QTest::addColumn<int>("chunk");
         QTest::newRow("whole")   << 1'000'000;
         QTest::newRow("1 byte")  << 1;
-        QTest::newRow("3 bytes") << 3;          // splits the 4-byte header
+        QTest::newRow("3 bytes") << 3;
         QTest::newRow("4 KiB")   << 4096;
     }
 
@@ -80,7 +80,7 @@ private slots:
         const QByteArray token = QByteArray(R"({"alg":"none"})").toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)
                                + '.' + QByteArray(R"({"exp":9999999999})").toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals) + ".";
         const wh::net::jwt::Verifier v{"secret", {}, {}};
-        QCOMPARE(std::get<QString>(v.verify(token)), QStringLiteral("unexpected alg"));   // never trust the header
+        QCOMPARE(std::get<QString>(v.verify(token)), QStringLiteral("unexpected alg"));
     }
 };
 

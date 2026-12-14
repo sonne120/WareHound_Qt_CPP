@@ -1,6 +1,5 @@
 find_package(Qt6 REQUIRED COMPONENTS Test)
 
-# warehound_add_test(<name> LIBS <targets...>)
 function(warehound_add_test name)
     cmake_parse_arguments(T "" "" "LIBS" ${ARGN})
     qt_add_executable(${name} ${name}.cpp test_frames.h)

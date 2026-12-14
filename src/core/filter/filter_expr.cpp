@@ -10,7 +10,6 @@ namespace {
 template <class... Ts> struct overloaded : Ts... { using Ts::operator()...; };
 template <class... Ts> overloaded(Ts...) -> overloaded<Ts...>;
 
-// ---- Tokenizer --------------------------------------------------------
 enum class Tok { Word, Op, LParen, RParen, End };
 
 struct Token
@@ -31,7 +30,6 @@ std::vector<Token> tokenize(const QString &s, std::optional<ParseError> &err)
         if (c == QLatin1Char('(')) { out.push_back({Tok::LParen, QStringLiteral("("), i++}); continue; }
         if (c == QLatin1Char(')')) { out.push_back({Tok::RParen, QStringLiteral(")"), i++}); continue; }
 
-        // two-char operators first
         const QString two = s.mid(i, 2);
         if (two == u"==" || two == u"!=" || two == u">=" || two == u"<=" || two == u"&&" || two == u"||") {
             out.push_back({Tok::Op, two, i});
@@ -42,7 +40,7 @@ std::vector<Token> tokenize(const QString &s, std::optional<ParseError> &err)
             out.push_back({Tok::Op, QString(c), i++});
             continue;
         }
-        if (c == QLatin1Char('"')) {                         // quoted text
+        if (c == QLatin1Char('"')) {
             const int start = i++;
             QString text;
             while (i < n && s[i] != QLatin1Char('"')) text += s[i++];
@@ -114,7 +112,6 @@ bool isNumericField(Field f)
 
 NodePtr make(auto node) { return std::make_shared<const Node>(Node{std::move(node)}); }
 
-// ---- Recursive-descent parser -----------------------------------------
 class Parser
 {
 public:
@@ -160,7 +157,7 @@ private:
             if (isWord("and") || (peek().kind == Tok::Op && peek().text == u"&&")) { next(); }
             else if (peek().kind == Tok::End || peek().kind == Tok::RParen || isWord("or")
                      || (peek().kind == Tok::Op && peek().text == u"||")) { break; }
-            parts.push_back(parseUnary());                   // juxtaposition = AND
+            parts.push_back(parseUnary());
         }
         if (m_err) return nullptr;
         return parts.size() == 1 ? parts.front() : make(And{std::move(parts)});
@@ -194,7 +191,6 @@ private:
         const auto field = fieldTable().find(word);
 
         if (field != fieldTable().end()) {
-            // "field op value"
             const Token opTok = peek();
             std::optional<Op> op;
             if (opTok.kind == Tok::Op || (opTok.kind == Tok::Word && toOp(opTok.text))) op = toOp(opTok.text);
@@ -204,7 +200,6 @@ private:
                 if (val.kind != Tok::Word) return fail(QStringLiteral("Expected a value after '%1'").arg(opTok.text), val.pos);
                 return makeMatch(*field, *op, val);
             }
-            // BPF-style shorthand: "port 443", "host 10.0.0.1"
             if ((*field == Field::AnyPort || *field == Field::AnyIp) && peek().kind == Tok::Word
                 && !isWord("and") && !isWord("or"))
                 return makeMatch(*field, Op::Eq, next());
@@ -240,7 +235,6 @@ private:
     std::optional<ParseError> m_err;
 };
 
-// ---- Evaluation visitor -----------------------------------------------
 bool compareText(const QString &actual, Op op, const QString &value)
 {
     switch (op) {
@@ -268,7 +262,6 @@ bool compareNum(quint32 actual, Op op, quint32 value)
 bool evalMatch(const Match &m, const PacketFields &p)
 {
     const quint32 num = m.value.toUInt();
-    // For "any" fields, != means "neither side equals" (Wireshark semantics).
     auto either = [&](auto a, auto b, auto cmp) {
         return m.op == Op::Ne ? (cmp(a, Op::Ne) && cmp(b, Op::Ne)) : (cmp(a, m.op) || cmp(b, m.op));
     };
@@ -311,7 +304,6 @@ bool eval(const NodePtr &n, const PacketFields &p)
     }, n->v);
 }
 
-// ---- Printing visitor -------------------------------------------------
 QString fieldName(Field f)
 {
     switch (f) {
@@ -352,7 +344,7 @@ QString print(const NodePtr &n)
     }, n->v);
 }
 
-} // namespace
+}
 
 bool Expression::matches(const Packet &p) const
 {
@@ -382,4 +374,4 @@ ParseResult parse(const QString &input)
     return r;
 }
 
-} // namespace wh::filter
+}

@@ -7,9 +7,6 @@ typedef struct pcap pcap_t;
 
 namespace wh::capture {
 
-// libpcap in non-blocking mode, its selectable fd watched by our Reactor
-// (epoll on Linux, kqueue on macOS). One thread, no busy-spinning:
-// the thread sleeps in epoll_wait/kevent until the kernel has frames.
 class PcapReactorSource final : public ReactorCaptureSource
 {
     Q_OBJECT
@@ -33,4 +30,4 @@ private:
     LinkType m_link = LinkType::Ethernet;
 };
 
-} // namespace wh::capture
+}

@@ -73,13 +73,12 @@ bool RawSocketSource::openDevice(const CaptureOptions &o, QString *error)
             return fail(tr("PACKET_ADD_MEMBERSHIP"));
     }
 
-    const int rcvbuf = 8 * 1024 * 1024;               // absorb bursts while the thread is busy
+    const int rcvbuf = 8 * 1024 * 1024;
     ::setsockopt(m_sock.get(), SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof rcvbuf);
     const int on = 1;
     ::setsockopt(m_sock.get(), SOL_SOCKET, SO_TIMESTAMPNS, &on, sizeof on);
 
     if (!o.bpfFilter.trimmed().isEmpty()) {
-        // Reuse libpcap's BPF compiler, then attach the program to our own socket.
         pcap_t *dead = ::pcap_open_dead(DLT_EN10MB, o.snaplen);
         bpf_program prog{};
         const QByteArray expr = o.bpfFilter.toLocal8Bit();
@@ -122,8 +121,6 @@ void RawSocketSource::onReadable()
     std::uint8_t frame[65536];
     alignas(cmsghdr) char control[CMSG_SPACE(sizeof(timespec))];
 
-    // Level-triggered: drain a bounded number of frames, then yield so that
-    // stop() and stats stay responsive; epoll will report us again.
     for (int i = 0; i < 1024; ++i) {
         iovec iov{frame, sizeof frame};
         sockaddr_ll from{};
@@ -162,7 +159,6 @@ void RawSocketSource::refreshKernelStats()
 #if defined(__linux__)
     tpacket_stats st{};
     socklen_t len = sizeof st;
-    // Reading PACKET_STATISTICS resets the kernel counters, so accumulate.
     if (::getsockopt(m_sock.get(), SOL_PACKET, PACKET_STATISTICS, &st, &len) == 0) {
         m_dropsTotal += st.tp_drops;
         addKernelDrops(m_dropsTotal);
@@ -170,4 +166,4 @@ void RawSocketSource::refreshKernelStats()
 #endif
 }
 
-} // namespace wh::capture
+}

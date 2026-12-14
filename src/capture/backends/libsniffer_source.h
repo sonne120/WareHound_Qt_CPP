@@ -11,9 +11,6 @@ namespace sniff { class Pipeline; }
 
 namespace wh::capture {
 
-// Adapter over libsniffer's lock-free Mapper/Shuffler/Reducer pipeline.
-// libsniffer calls raw_packet_callback on its capture thread; we parse there
-// and hand packets to the GUI through the PacketBatcher.
 class LibsnifferSource final : public ICaptureSource
 {
     Q_OBJECT
@@ -36,4 +33,4 @@ private:
     std::atomic<quint64>             m_received{0};
 };
 
-} // namespace wh::capture
+}

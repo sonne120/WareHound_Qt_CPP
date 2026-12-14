@@ -31,7 +31,6 @@ QString ipv4ToString(const std::uint8_t *p)
     return QString::fromLatin1(buf.data());
 }
 
-// RFC 5952-ish compression of the longest run of zero groups.
 QString ipv6ToString(const std::uint8_t *p)
 {
     std::array<quint16, 8> g{};
@@ -97,18 +96,16 @@ QString icmpInfo(const std::uint8_t *l4, std::size_t len, bool v6)
 
 bool isIpv6ExtensionHeader(quint8 next)
 {
-    return next == 0 || next == 43 || next == 60 || next == 51; // HbH, Routing, DstOpts, AH
+    return next == 0 || next == 43 || next == 60 || next == 51;
 }
 
-// Parses L4 (TCP/UDP/ICMP) into f. `l4` may be null when the IP layer says
-// there is no transport payload (e.g. a non-first IPv4 fragment).
 void parseTransport(PacketFields &f, const std::uint8_t *l4, std::size_t l4len, bool v6)
 {
     f.protocol = FrameParser::protocolName(f.ipProto);
     QString detail;
 
     switch (f.ipProto) {
-    case 6: // TCP
+    case 6:
         if (l4 && l4len >= 20) {
             f.srcPort  = rd16(l4);
             f.dstPort  = rd16(l4 + 2);
@@ -117,7 +114,7 @@ void parseTransport(PacketFields &f, const std::uint8_t *l4, std::size_t l4len, 
             if (!flags.isEmpty()) detail = QStringLiteral("[%1]").arg(flags);
         }
         break;
-    case 17: // UDP
+    case 17:
         if (l4 && l4len >= 8) {
             f.srcPort = rd16(l4);
             f.dstPort = rd16(l4 + 2);
@@ -153,7 +150,6 @@ void parseIpv4(PacketFields &f, const std::uint8_t *l3, std::size_t len)
     f.srcIp   = ipv4ToString(l3 + 12);
     f.dstIp   = ipv4ToString(l3 + 16);
 
-    // Only the first fragment carries the transport header.
     const quint16 fragOffset = rd16(l3 + 6) & 0x1FFF;
     const std::size_t totalLen = std::min<std::size_t>(rd16(l3 + 2), len);
     const bool hasL4 = fragOffset == 0 && totalLen > ihl;
@@ -169,7 +165,6 @@ void parseIpv6(PacketFields &f, const std::uint8_t *l3, std::size_t len)
 
     quint8 next = l3[6];
     std::size_t off = 40;
-    // Walk extension headers so ports are found behind Hop-by-Hop etc.
     for (int guard = 0; guard < 8 && isIpv6ExtensionHeader(next); ++guard) {
         if (off + 2 > len) break;
         const std::size_t extLen = next == 51 ? (std::size_t(l3[off + 1]) + 2) * 4
@@ -177,7 +172,7 @@ void parseIpv6(PacketFields &f, const std::uint8_t *l3, std::size_t len)
         next = l3[off];
         off += extLen;
     }
-    if (next == 44 && off + 8 <= len) {              // Fragment header
+    if (next == 44 && off + 8 <= len) {
         const bool firstFragment = (rd16(l3 + off + 2) & 0xFFF8) == 0;
         next = l3[off];
         off += 8;
@@ -213,7 +208,7 @@ void parseL3(PacketFields &f, quint16 etherType, const std::uint8_t *l3, std::si
     }
 }
 
-} // namespace
+}
 
 QString FrameParser::protocolName(quint8 p)
 {
@@ -259,7 +254,6 @@ std::optional<Packet> FrameParser::parse(const std::uint8_t *data, std::size_t l
     }
     case LinkType::Null: {
         if (len < 4) return std::nullopt;
-        // Address family in host byte order: 2 = AF_INET; 24/28/30 = AF_INET6 (BSD variants).
         const quint32 af = quint32(data[0]) | quint32(data[1]) << 8 | quint32(data[2]) << 16 | quint32(data[3]) << 24;
         const quint32 afBe = quint32(data[3]) | quint32(data[2]) << 8 | quint32(data[1]) << 16 | quint32(data[0]) << 24;
         const quint32 fam = af < 256 ? af : afBe;
@@ -282,4 +276,4 @@ std::optional<Packet> FrameParser::parse(const std::uint8_t *data, std::size_t l
     return Packet(std::move(f));
 }
 
-} // namespace wh
+}

@@ -23,8 +23,6 @@ struct RankedRow
     Counter counter;
 };
 
-// Pure aggregation: fed with batches on the GUI thread, sampled once a
-// second by the stats panel. No widgets, no timers -> trivially testable.
 class TrafficStats
 {
 public:
@@ -34,7 +32,6 @@ public:
     void addBatch(const QList<Packet> &batch);
     void reset();
 
-    // Call once per second: closes the current rate bucket.
     void sampleRate();
 
     quint64 totalPackets() const { return m_total.packets; }
@@ -61,4 +58,4 @@ private:
     QHash<QString, Counter>   m_ports;
 };
 
-} // namespace wh
+}

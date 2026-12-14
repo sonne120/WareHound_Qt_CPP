@@ -10,7 +10,6 @@ class QPlainTextEdit;
 
 namespace wh {
 
-// Layered dissection (Frame / Ethernet / IP / Transport) plus hex dump.
 class PacketDetailsView : public QTabWidget
 {
     Q_OBJECT
@@ -24,4 +23,4 @@ private:
     QPlainTextEdit *m_hex;
 };
 
-} // namespace wh
+}

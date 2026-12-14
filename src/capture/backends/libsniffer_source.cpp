@@ -41,7 +41,7 @@ bool LibsnifferSource::start(const CaptureOptions &options)
     cfg.snaplen        = options.snaplen;
     cfg.num_mappers    = 2;
     cfg.num_reducers   = 2;
-    cfg.raw_packet_callback = [this](const uint8_t *data, uint32_t len) {     // libsniffer thread
+    cfg.raw_packet_callback = [this](const uint8_t *data, uint32_t len) {
         const quint64 n = m_received.fetch_add(1, std::memory_order_relaxed) + 1;
         if (auto p = FrameParser::parse(data, len, n, QDateTime::currentDateTime(),
                                         LinkType::Ethernet, m_options.keepRawBytes))
@@ -68,7 +68,7 @@ void LibsnifferSource::stop()
 {
     if (!m_running.exchange(false)) return;
     if (m_pipeline) {
-        m_pipeline->stop();         // joins libsniffer threads: no callbacks after this line
+        m_pipeline->stop();
         m_pipeline.reset();
     }
     m_batcher.stop();
@@ -85,4 +85,4 @@ CaptureCounters LibsnifferSource::counters() const
     return {m_received.load(), kernel, m_batcher.dropped()};
 }
 
-} // namespace wh::capture
+}

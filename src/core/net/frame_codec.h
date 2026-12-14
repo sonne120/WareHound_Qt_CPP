@@ -1,7 +1,4 @@
 // SPDX-License-Identifier: MIT
-// Length-prefixed framing: [uint32 big-endian length][payload].
-// Pure C++17, no Qt: shared by the Qt stream server, the tests and any
-// non-Qt client (Swift, .NET, Python) that wants to consume the stream.
 #pragma once
 
 #include <cstdint>
@@ -17,7 +14,6 @@ class FrameCodec
 public:
     static constexpr std::size_t kHeader = 4;
 
-    // Default fits big packet batches (clients); servers pass 64 KiB for inbound control frames.
     explicit FrameCodec(std::uint32_t maxPayload = 16u << 20) : m_max(maxPayload) {}
 
     static std::string encode(std::string_view payload)
@@ -35,8 +31,6 @@ public:
 
     void feed(std::string_view bytes) { m_buf.append(bytes); }
 
-    // nullopt: need more bytes. Throws std::length_error on an oversized
-    // frame - the caller must drop the connection (protects against OOM).
     std::optional<std::string> next()
     {
         const std::size_t avail = m_buf.size() - m_pos;
@@ -68,4 +62,4 @@ private:
     std::uint32_t m_max;
 };
 
-} // namespace wh::net
+}

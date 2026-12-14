@@ -47,7 +47,7 @@ private slots:
         quint64 last = 0;
         for (const auto &args : std::as_const(ready))
             for (const Packet &p : args.at(0).value<QList<Packet>>()) {
-                QVERIFY(p->number > last);                   // strictly increasing
+                QVERIFY(p->number > last);
                 last = p->number;
                 QVERIFY(!p->protocol.isEmpty());
             }
@@ -66,7 +66,6 @@ private slots:
         QCOMPARE(ready.front().at(0).value<QList<Packet>>().size(), 10);
     }
 
-    // Real AF_PACKET + epoll capture on loopback: needs CAP_NET_RAW.
     void rawSocketOnLoopback()
     {
 #ifndef Q_OS_LINUX

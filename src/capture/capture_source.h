@@ -15,31 +15,28 @@ namespace wh::capture {
 
 struct InterfaceInfo
 {
-    QString name;          // what the OS calls it: "en0", "eth0"
-    QString description;   // human label for the combo box
+    QString name;
+    QString description;
 };
 
 struct CaptureOptions
 {
     QString interfaceName;
-    QString bpfFilter;                                  // kernel-side filter, e.g. "tcp port 443"
+    QString bpfFilter;
     int     snaplen     = 2048;
     bool    promiscuous = true;
-    bool    keepRawBytes = true;                        // needed for the hex dump
-    std::chrono::milliseconds batchInterval{50};        // how often the GUI gets a batch
-    int     maxPending  = 100'000;                      // backpressure limit before dropping
+    bool    keepRawBytes = true;
+    std::chrono::milliseconds batchInterval{50};
+    int     maxPending  = 100'000;
 };
 
 struct CaptureCounters
 {
-    quint64 received      = 0;   // frames seen by the backend
-    quint64 kernelDropped = 0;   // dropped by kernel / capture ring
-    quint64 queueDropped  = 0;   // dropped because the GUI could not keep up
+    quint64 received      = 0;
+    quint64 kernelDropped = 0;
+    quint64 queueDropped  = 0;
 };
 
-// Abstract product of the capture Abstract Factory (CaptureBackendFactory).
-// All backends deliver parsed packets in batches on the object's thread
-// (the GUI thread), never one signal per packet.
 class ICaptureSource : public QObject
 {
     Q_OBJECT
@@ -49,7 +46,7 @@ public:
 
     virtual QString backendId() const = 0;
     virtual QList<InterfaceInfo> interfaces() const = 0;
-    virtual bool start(const CaptureOptions &options) = 0;   // false + errorOccurred on failure
+    virtual bool start(const CaptureOptions &options) = 0;
     virtual void stop() = 0;
     virtual bool isRunning() const = 0;
     virtual CaptureCounters counters() const = 0;
@@ -61,4 +58,4 @@ signals:
     void errorOccurred(const QString &message);
 };
 
-} // namespace wh::capture
+}

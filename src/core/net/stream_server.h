@@ -19,16 +19,6 @@ namespace wh::net {
 
 class IoWorker;
 
-// Live packet stream for external front-ends (Swift, .NET, Python...).
-//
-//   acceptor (this, GUI thread) --fd round-robin--> N IoWorker threads
-//                                                    each owns its Sessions
-//
-// Wire protocol: length-prefixed frames (FrameCodec), UTF-8 JSON payloads.
-//   client -> server : "AUTH <jwt>"  (only when a Verifier is configured)
-//                      "PING"
-//   server -> client : {"type":"hello",...}, {"type":"packets","items":[...]},
-//                      "PONG", {"type":"error","message":...}
 class StreamServer : public QTcpServer, public IStreamPublisher
 {
     Q_OBJECT
@@ -36,11 +26,11 @@ public:
     struct Options
     {
         int threads = 2;
-        std::optional<jwt::Verifier> verifier;     // nullopt = no authentication
+        std::optional<jwt::Verifier> verifier;
         QString requiredScope = QStringLiteral("stream:read");
         int authTimeoutMs = 5000;
-        qint64 softLimitBytes = 4 * 1024 * 1024;  // above: drop frames for that client
-        qint64 hardLimitBytes = 32 * 1024 * 1024; // above: disconnect the client
+        qint64 softLimitBytes = 4 * 1024 * 1024;
+        qint64 hardLimitBytes = 32 * 1024 * 1024;
     };
 
     explicit StreamServer(Options options, QObject *parent = nullptr);
@@ -52,12 +42,10 @@ public:
     int clientCount() const { return m_clients.load(); }
     quint64 droppedFrames() const { return m_dropped.load(); }
 
-    // Serialises once, fans out to every worker (queued, thread-safe).
     void publish(const QList<Packet> &batch) override;
 
     static QByteArray encodeBatch(const QList<Packet> &batch);
 
-    // IStreamPublisher
     QString implementationName() const override { return QStringLiteral("Qt sockets, %1 I/O threads").arg(m_threads.size()); }
     bool startListening(const QHostAddress &a, quint16 p, QString *error) override
     {
@@ -89,4 +77,4 @@ private:
     friend class Session;
 };
 
-} // namespace wh::net
+}

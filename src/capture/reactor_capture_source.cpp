@@ -12,8 +12,6 @@ ReactorCaptureSource::ReactorCaptureSource(QObject *parent) : ICaptureSource(par
 
 ReactorCaptureSource::~ReactorCaptureSource()
 {
-    // stop() is final, so calling it from the base destructor is safe only for
-    // the parts this class owns; subclasses call stop() in their destructors.
     if (m_thread.joinable()) {
         m_reactor->stop();
         m_thread.join();
@@ -59,11 +57,11 @@ bool ReactorCaptureSource::start(const CaptureOptions &options)
 void ReactorCaptureSource::stop()
 {
     if (!m_running.exchange(false)) return;
-    m_reactor->stop();                        // thread-safe wake-up
+    m_reactor->stop();
     if (m_thread.joinable()) m_thread.join();
     m_reactor.reset();
     closeDevice();
-    m_batcher.stop();                         // flush the tail
+    m_batcher.stop();
     emit stopped();
 }
 
@@ -95,9 +93,8 @@ void ReactorCaptureSource::threadMain()
     } catch (const std::exception &e) {
         const QString msg = QString::fromLocal8Bit(e.what());
         qCCritical(lcCapture) << "capture thread failed:" << msg;
-        // Back to the GUI thread: the source object lives there.
         QMetaObject::invokeMethod(this, [this, msg] { emit errorOccurred(msg); stop(); }, Qt::QueuedConnection);
     }
 }
 
-} // namespace wh::capture
+}

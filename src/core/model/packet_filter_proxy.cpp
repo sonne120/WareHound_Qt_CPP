@@ -24,4 +24,4 @@ bool PacketFilterProxy::filterAcceptsRow(int sourceRow, const QModelIndex &sourc
     return m_expr.matches(idx.data(PacketTableModel::PacketRole).value<Packet>());
 }
 
-} // namespace wh
+}

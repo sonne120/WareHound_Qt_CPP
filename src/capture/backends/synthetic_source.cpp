@@ -28,7 +28,7 @@ void ipv4(QByteArray &f, quint8 proto, quint16 totalLen, const quint8 src[4], co
     for (int i = 0; i < 4; ++i) { f[26 + i] = char(src[i]); f[30 + i] = char(dst[i]); }
 }
 
-} // namespace
+}
 
 SyntheticSource::SyntheticSource(QObject *parent) : ICaptureSource(parent)
 {
@@ -90,7 +90,7 @@ QByteArray SyntheticSource::makeFrame(QRandomGenerator &rng, quint64 n)
     const quint8 *dst = wan[rng.bounded(5)];
     const int kind = int(rng.bounded(100));
 
-    if (kind < 55) {                                             // TCP
+    if (kind < 55) {
         const int payload = int(rng.bounded(1200));
         QByteArray f(14 + 20 + 20 + payload, '\0');
         ethernet(f, 0x0800, src[3]);
@@ -105,7 +105,7 @@ QByteArray SyntheticSource::makeFrame(QRandomGenerator &rng, quint64 n)
         f[47] = char(flags[rng.bounded(7)]);
         return f;
     }
-    if (kind < 75) {                                             // DNS / QUIC over UDP
+    if (kind < 75) {
         const bool dns = rng.bounded(2);
         const int payload = dns ? 40 : int(rng.bounded(1200));
         QByteArray f(14 + 20 + 8 + payload, '\0');
@@ -116,21 +116,21 @@ QByteArray SyntheticSource::makeFrame(QRandomGenerator &rng, quint64 n)
         put16(f, 38, quint16(8 + payload));
         return f;
     }
-    if (kind < 85) {                                             // ARP who-has
+    if (kind < 85) {
         QByteArray f(14 + 28, '\0');
         ethernet(f, 0x0806, 0xff);
         put16(f, 14, 1); put16(f, 16, 0x0800); f[18] = 6; f[19] = 4; put16(f, 20, 1);
         for (int i = 0; i < 4; ++i) { f[28 + i] = char(src[i]); f[38 + i] = char(lan[(n + 1) % 4][i]); }
         return f;
     }
-    if (kind < 93) {                                             // ICMP echo
+    if (kind < 93) {
         QByteArray f(14 + 20 + 8 + 56, '\0');
         ethernet(f, 0x0800, src[3]);
         ipv4(f, 1, 84, src, dst);
         f[34] = char(n % 2 ? 8 : 0);
         return f;
     }
-    QByteArray f(14 + 40 + 8 + 32, '\0');                         // IPv6 / ICMPv6 neighbour solicitation
+    QByteArray f(14 + 40 + 8 + 32, '\0');
     ethernet(f, 0x86DD, 0x33);
     f[14] = char(0x60);
     put16(f, 18, 8 + 32);
@@ -142,4 +142,4 @@ QByteArray SyntheticSource::makeFrame(QRandomGenerator &rng, quint64 n)
     return f;
 }
 
-} // namespace wh::capture
+}

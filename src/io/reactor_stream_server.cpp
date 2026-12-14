@@ -17,7 +17,7 @@
 #include <unistd.h>
 
 #ifndef MSG_NOSIGNAL
-#  define MSG_NOSIGNAL 0        // macOS: SO_NOSIGPIPE is set per socket instead
+#  define MSG_NOSIGNAL 0
 #endif
 
 namespace wh::io {
@@ -28,7 +28,7 @@ struct ReactorStreamServer::Conn
 {
     Fd                 fd;
     net::FrameCodec    codec{64 * 1024};
-    std::string        out;              // bytes not yet accepted by the kernel
+    std::string        out;
     bool               authenticated = false;
     bool               wantWrite     = false;
     Clock::time_point  authDeadline;
@@ -51,7 +51,7 @@ std::string frameOf(const QByteArray &payload)
     return net::FrameCodec::encode({payload.constData(), std::size_t(payload.size())});
 }
 
-} // namespace
+}
 
 ReactorStreamServer::ReactorStreamServer(Options options) : m_options(std::move(options)) {}
 
@@ -102,7 +102,7 @@ void ReactorStreamServer::stopListening()
     if (!m_running.exchange(false)) return;
     m_reactor->stop();
     if (m_thread.joinable()) m_thread.join();
-    m_conns.clear();                      // ~Fd closes every client socket
+    m_conns.clear();
     m_clients.store(0);
     m_reactor.reset();
     m_listen.reset();
@@ -124,7 +124,7 @@ void ReactorStreamServer::acceptAll()
         if (c < 0) {
             if (errno == EAGAIN || errno == EWOULDBLOCK) return;
             if (errno == EINTR || errno == ECONNABORTED) continue;
-            return;                                         // EMFILE etc: try again on next wake-up
+            return;
         }
         setNonBlocking(c);
         const int one = 1;
@@ -159,7 +159,7 @@ void ReactorStreamServer::onClient(int fd, std::uint32_t events)
         for (;;) {
             const ssize_t n = ::recv(fd, buf, sizeof buf, 0);
             if (n > 0) { c.codec.feed({buf, std::size_t(n)}); continue; }
-            if (n == 0) { closeConn(fd); return; }         // orderly shutdown
+            if (n == 0) { closeConn(fd); return; }
             if (errno == EAGAIN || errno == EWOULDBLOCK) break;
             if (errno == EINTR) continue;
             closeConn(fd);
@@ -168,10 +168,10 @@ void ReactorStreamServer::onClient(int fd, std::uint32_t events)
         try {
             while (auto msg = c.codec.next()) {
                 handleMessage(c, *msg);
-                if (!m_conns.count(fd)) return;            // handler closed the connection
+                if (!m_conns.count(fd)) return;
             }
         } catch (const std::length_error &) {
-            closeConn(fd);                                 // oversized frame = protocol violation
+            closeConn(fd);
         }
     }
 }
@@ -257,7 +257,7 @@ void ReactorStreamServer::expireUnauthenticated()
 void ReactorStreamServer::publish(const QList<Packet> &batch)
 {
     if (!m_running.load() || batch.isEmpty() || m_clients.load() == 0) return;
-    const QByteArray frame = net::StreamServer::encodeBatch(batch);     // serialise on the GUI thread, once
+    const QByteArray frame = net::StreamServer::encodeBatch(batch);
     auto shared = std::make_shared<const std::string>(frame.constData(), std::size_t(frame.size()));
     m_reactor->post([this, shared] {
         std::vector<int> fds;
@@ -268,4 +268,4 @@ void ReactorStreamServer::publish(const QList<Packet> &batch)
     });
 }
 
-} // namespace wh::io
+}

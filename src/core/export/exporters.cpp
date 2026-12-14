@@ -90,7 +90,7 @@ public:
     }
 };
 
-} // namespace
+}
 
 Q_GLOBAL_STATIC(ExporterRegistry, g_registry)
 
@@ -143,4 +143,4 @@ std::unique_ptr<IExporter> makeCsvExporter()       { return std::make_unique<Csv
 std::unique_ptr<IExporter> makeTextExporter()      { return std::make_unique<TextExporter>(); }
 std::unique_ptr<IExporter> makeJsonLinesExporter() { return std::make_unique<JsonLinesExporter>(); }
 
-} // namespace wh
+}

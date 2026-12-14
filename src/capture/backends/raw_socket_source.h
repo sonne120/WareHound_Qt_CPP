@@ -5,12 +5,6 @@
 
 namespace wh::capture {
 
-// Linux only: AF_PACKET raw socket + epoll. No libpcap involved.
-//   socket(AF_PACKET, SOCK_RAW|SOCK_NONBLOCK) -> bind(ifindex)
-//   PACKET_ADD_MEMBERSHIP (promiscuous), SO_ATTACH_FILTER (BPF compiled by
-//   libpcap's compiler), SO_TIMESTAMPNS (kernel receive time via recvmsg cmsg),
-//   PACKET_STATISTICS (kernel drop counter).
-// Needs CAP_NET_RAW (root or `setcap cap_net_raw+ep`).
 class RawSocketSource final : public ReactorCaptureSource
 {
     Q_OBJECT
@@ -36,4 +30,4 @@ private:
     quint64 m_dropsTotal = 0;
 };
 
-} // namespace wh::capture
+}

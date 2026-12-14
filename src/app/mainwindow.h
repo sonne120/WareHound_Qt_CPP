@@ -27,7 +27,7 @@ public:
     ~MainWindow() override;
 
     void startCaptureNow();
-    void selectInterface(const QString &name);          // also used by --auto-start
+    void selectInterface(const QString &name);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -53,7 +53,6 @@ private:
     void refreshStatus();
     void showAbout();
 
-    // Memento: the whole workspace is saved/restored as one versioned snapshot.
     void saveWorkspace() const;
     void restoreWorkspace();
 
@@ -84,4 +83,4 @@ private:
     QLabel *m_statusBackend = nullptr, *m_statusStream = nullptr;
 };
 
-} // namespace wh
+}

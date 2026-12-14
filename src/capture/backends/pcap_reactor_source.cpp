@@ -37,7 +37,7 @@ bool PcapReactorSource::openDevice(const CaptureOptions &o, QString *error)
     ::pcap_set_snaplen(m_pcap, o.snaplen);
     ::pcap_set_promisc(m_pcap, o.promiscuous ? 1 : 0);
     ::pcap_set_timeout(m_pcap, 100);
-    ::pcap_set_immediate_mode(m_pcap, 1);        // deliver frames now, not when the buffer fills
+    ::pcap_set_immediate_mode(m_pcap, 1);
     ::pcap_set_buffer_size(m_pcap, 8 * 1024 * 1024);
 
     const int rc = ::pcap_activate(m_pcap);
@@ -80,8 +80,6 @@ bool PcapReactorSource::openDevice(const CaptureOptions &o, QString *error)
 void PcapReactorSource::attach(io::Reactor &reactor)
 {
     reactor.add(m_fd, io::Event::Readable, [this](std::uint32_t) {
-        // pcap_dispatch on a non-blocking handle returns immediately with
-        // what is buffered (at most 512 frames per wake-up, then yield).
         const int n = ::pcap_dispatch(m_pcap, 512,
             [](u_char *user, const pcap_pkthdr *h, const u_char *bytes) {
                 auto *self = reinterpret_cast<PcapReactorSource *>(user);
@@ -108,4 +106,4 @@ void PcapReactorSource::refreshKernelStats()
     if (::pcap_stats(m_pcap, &st) == 0) addKernelDrops(st.ps_drop + st.ps_ifdrop);
 }
 
-} // namespace wh::capture
+}

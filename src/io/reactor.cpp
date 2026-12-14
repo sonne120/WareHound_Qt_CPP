@@ -17,7 +17,6 @@
 #  include <sys/eventfd.h>
 #  define WH_HAVE_EPOLL 1
 #endif
-// WH_USE_LIBKQUEUE: Linux build against libkqueue, so CI exercises the kqueue backend too.
 #if defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__) || defined(WH_USE_LIBKQUEUE)
 #  include <sys/event.h>
 #  include <sys/time.h>
@@ -48,9 +47,8 @@ void setNonBlockingCloexec(int fd)
 
 struct Ready { int fd; std::uint32_t events; };
 
-} // namespace
+}
 
-// ---- Strategy interface --------------------------------------------------
 class ReactorBackend
 {
 public:
@@ -59,7 +57,6 @@ public:
     virtual void add(int fd, std::uint32_t interest) = 0;
     virtual void modify(int fd, std::uint32_t interest) = 0;
     virtual void remove(int fd) = 0;
-    // Fills `out` with ready fds; returns false if woken via wake().
     virtual void wait(int timeoutMs, std::vector<Ready> &out) = 0;
     virtual void wake() = 0;
 };
@@ -110,8 +107,6 @@ public:
     }
 
 private:
-    // Level-triggered on purpose: a handler may read only part of the data
-    // (pcap_dispatch reads at most N packets) and will be called again.
     void ctl(int op, int fd, std::uint32_t interest)
     {
         epoll_event e{};
@@ -156,7 +151,7 @@ public:
         const int n = ::kevent(m_kq.get(), nullptr, 0, evs, 64, timeoutMs < 0 ? nullptr : &ts);
         if (n < 0) { if (errno == EINTR) return; throwErrno("kevent"); }
         for (int i = 0; i < n; ++i) {
-            if (evs[i].filter == EVFILT_USER) continue;            // wake-up
+            if (evs[i].filter == EVFILT_USER) continue;
             std::uint32_t ev = 0;
             if (evs[i].filter == EVFILT_READ)  ev |= Event::Readable;
             if (evs[i].filter == EVFILT_WRITE) ev |= Event::Writable;
@@ -174,7 +169,7 @@ public:
     }
 
 private:
-    static constexpr uintptr_t kWakeIdent = 0x5748;  // 'WH'
+    static constexpr uintptr_t kWakeIdent = 0x5748;
 
     void apply(int fd, std::uint32_t want, std::uint32_t had)
     {
@@ -253,11 +248,9 @@ private:
     std::vector<pollfd> m_pfds;
 };
 
-// ---- Reactor --------------------------------------------------------------
 struct Reactor::Impl
 {
     std::unique_ptr<ReactorBackend> backend;
-    // shared_ptr so a handler survives being removed while it runs.
     std::unordered_map<int, std::shared_ptr<Handler>> handlers;
     std::vector<Ready> ready;
     std::atomic<bool> stop{false};
@@ -306,7 +299,7 @@ int Reactor::poll(std::chrono::milliseconds timeout)
     int called = 0;
     for (const Ready &r : d->ready) {
         auto it = d->handlers.find(r.fd);
-        if (it == d->handlers.end()) continue;      // removed by an earlier handler this round
+        if (it == d->handlers.end()) continue;
         const std::shared_ptr<Handler> h = it->second;
         (*h)(r.events);
         ++called;
@@ -369,4 +362,4 @@ const char *Reactor::name(Backend b)
     return "?";
 }
 
-} // namespace wh::io
+}

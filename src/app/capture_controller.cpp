@@ -13,8 +13,6 @@ Q_LOGGING_CATEGORY(lcApp, "warehound.app")
 namespace wh {
 namespace {
 
-// Optional JWT authentication for stream clients (tutorial, chapter 21):
-// export WAREHOUND_STREAM_SECRET=... to require "AUTH <jwt>" with scope stream:read.
 std::optional<net::jwt::Verifier> streamVerifier()
 {
     const QByteArray secret = qgetenv("WAREHOUND_STREAM_SECRET");
@@ -22,7 +20,7 @@ std::optional<net::jwt::Verifier> streamVerifier()
     return net::jwt::Verifier{secret, QStringLiteral("warehound"), QStringLiteral("warehound-stream")};
 }
 
-} // namespace
+}
 
 CaptureController::CaptureController(QObject *parent)
     : QObject(parent), m_model(new PacketTableModel(this)), m_proxy(new PacketFilterProxy(this))
@@ -175,4 +173,4 @@ void CaptureController::stopStreaming()
     emit streamChanged();
 }
 
-} // namespace wh
+}

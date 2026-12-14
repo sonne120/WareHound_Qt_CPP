@@ -1,9 +1,4 @@
 // SPDX-License-Identifier: MIT
-// wh-stream-client: a Qt-free consumer of the WareHound live stream.
-// Plain POSIX sockets + the header-only FrameCodec shared with the server.
-//
-//   wh-stream-client [host] [port] [token]
-//   token defaults to $WAREHOUND_STREAM_TOKEN; omit it for an open server.
 #include "net/frame_codec.h"
 
 #include <arpa/inet.h>
@@ -36,7 +31,7 @@ private:
 int connectTo(const char *host, const char *port)
 {
     addrinfo hints{};
-    hints.ai_family = AF_UNSPEC;                   // IPv4 or IPv6
+    hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     addrinfo *res = nullptr;
     if (const int rc = ::getaddrinfo(host, port, &hints, &res); rc != 0) {
@@ -66,7 +61,7 @@ bool sendAll(int fd, const std::string &data)
     }
     return true;
 }
-} // namespace
+}
 
 int main(int argc, char **argv)
 {
@@ -89,12 +84,12 @@ int main(int argc, char **argv)
     while (!g_stop) {
         const ssize_t n = ::recv(sock.get(), buf, sizeof buf, 0);
         if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;                         // server closed or error
+        if (n <= 0) break;
         codec.feed(std::string_view(buf, std::size_t(n)));
         try {
             while (auto frame = codec.next()) {
                 ++frames;
-                std::printf("%s\n", frame->c_str());   // one JSON document per line
+                std::printf("%s\n", frame->c_str());
                 std::fflush(stdout);
             }
         } catch (const std::exception &e) {

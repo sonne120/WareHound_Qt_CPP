@@ -6,7 +6,6 @@
 
 namespace wh {
 
-// Classic 16-bytes-per-line dump: offset, hex (split 8+8), ASCII.
 inline QString hexDump(const QByteArray &data)
 {
     static constexpr char kHex[] = "0123456789abcdef";
@@ -35,4 +34,4 @@ inline QString hexDump(const QByteArray &data)
     return out;
 }
 
-} // namespace wh
+}

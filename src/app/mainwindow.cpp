@@ -34,7 +34,7 @@ namespace wh {
 namespace {
 constexpr int kWorkspaceVersion = 2;
 constexpr quint16 kDefaultStreamPort = 9555;
-} // namespace
+}
 
 MainWindow::MainWindow(CaptureController *controller, QWidget *parent)
     : QMainWindow(parent), m_ctl(controller)
@@ -59,7 +59,7 @@ MainWindow::MainWindow(CaptureController *controller, QWidget *parent)
     });
     connect(m_ctl, &CaptureController::packetsAppended, this, &MainWindow::refreshStatus);
     connect(m_ctl, &CaptureController::streamChanged, this, [this] {
-        const QSignalBlocker block(m_streamAct);             // keep the action in sync, e.g. with --stream
+        const QSignalBlocker block(m_streamAct);
         m_streamAct->setChecked(m_ctl->stream() != nullptr);
         m_streamImplCombo->setEnabled(m_ctl->stream() == nullptr);
         refreshStatus();
@@ -74,7 +74,6 @@ MainWindow::MainWindow(CaptureController *controller, QWidget *parent)
 
 MainWindow::~MainWindow() = default;
 
-// ---- Actions: one QAction per command, shared by menu and toolbar -------
 void MainWindow::createActions()
 {
     QStyle *st = style();
@@ -136,7 +135,7 @@ void MainWindow::createMenus()
     QMenu *view = menuBar()->addMenu(tr("&View"));
     view->addAction(m_autoScrollAct);
     m_statsDock = new QDockWidget(tr("Statistics"), this);
-    m_statsDock->setObjectName(QStringLiteral("statsDock"));                // needed by saveState()
+    m_statsDock->setObjectName(QStringLiteral("statsDock"));
     view->addAction(m_statsDock->toggleViewAction());
 
     QMenu *help = menuBar()->addMenu(tr("&Help"));
@@ -188,7 +187,6 @@ void MainWindow::createCentral()
     auto *layout = new QVBoxLayout(central);
     layout->setContentsMargins(6, 6, 6, 0);
 
-    // Display filter row: parsed on every keystroke for feedback, applied after a debounce.
     auto *row = new QHBoxLayout;
     m_filterEdit = new QLineEdit;
     m_filterEdit->setObjectName(QStringLiteral("displayFilter"));
@@ -257,10 +255,9 @@ void MainWindow::createStatusBar()
         statusBar()->addPermanentWidget(l);
 }
 
-// ---- Behaviour ------------------------------------------------------------
 void MainWindow::reloadBackends()
 {
-    const QSignalBlocker block(m_backendCombo);           // don't recreate sources while filling
+    const QSignalBlocker block(m_backendCombo);
     m_backendCombo->clear();
     for (const capture::BackendInfo &b : m_ctl->backends()) {
         m_backendCombo->addItem(b.displayName, b.id);
@@ -318,7 +315,7 @@ void MainWindow::onFilterEdited()
     if (m_settingFilter) return;
     const filter::ParseResult r = m_ctl->validateFilter(m_filterEdit->text());
     m_filterEdit->setProperty("invalid", !r);
-    m_filterEdit->style()->unpolish(m_filterEdit);           // re-evaluate the [invalid="true"] QSS rule
+    m_filterEdit->style()->unpolish(m_filterEdit);
     m_filterEdit->style()->polish(m_filterEdit);
     if (!r) {
         m_filterHint->setText(tr("⚠ %1").arg(r.error->message));
@@ -355,7 +352,6 @@ void MainWindow::setFilterTextSilently(const QString &text)
 void MainWindow::onRowsInserted()
 {
     if (!m_autoScrollAct->isChecked()) return;
-    // Follow the tail only if the user has not scrolled away from it.
     QScrollBar *bar = m_table->verticalScrollBar();
     if (bar->value() >= bar->maximum() - 3 * m_table->verticalHeader()->defaultSectionSize())
         QTimer::singleShot(0, m_table, &QTableView::scrollToBottom);
@@ -372,7 +368,7 @@ void MainWindow::openPacketDialog(const QModelIndex &index)
     if (!index.isValid()) return;
     const Packet p = index.data(PacketTableModel::PacketRole).value<Packet>();
     auto *dlg = new QDialog(this);
-    dlg->setAttribute(Qt::WA_DeleteOnClose);                 // no leak per double-click
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
     dlg->setWindowTitle(tr("Packet #%1").arg(p->number));
     dlg->resize(760, 620);
     auto *view = new PacketDetailsView(dlg);
@@ -382,7 +378,7 @@ void MainWindow::openPacketDialog(const QModelIndex &index)
     auto *l = new QVBoxLayout(dlg);
     l->addWidget(view);
     l->addWidget(buttons);
-    dlg->open();                                             // window-modal, does not block the event loop
+    dlg->open();
 }
 
 void MainWindow::exportPackets()
@@ -443,7 +439,6 @@ void MainWindow::showAbout()
             .arg(kDefaultStreamPort));
 }
 
-// ---- Memento ---------------------------------------------------------------
 void MainWindow::saveWorkspace() const
 {
     QSettings s;
@@ -466,7 +461,7 @@ void MainWindow::restoreWorkspace()
 {
     QSettings s;
     s.beginGroup(QStringLiteral("workspace"));
-    if (s.value(QStringLiteral("version")).toInt() != kWorkspaceVersion) return;   // old snapshot: ignore
+    if (s.value(QStringLiteral("version")).toInt() != kWorkspaceVersion) return;
 
     restoreGeometry(s.value(QStringLiteral("geometry")).toByteArray());
     restoreState(s.value(QStringLiteral("state")).toByteArray(), kWorkspaceVersion);
@@ -474,7 +469,7 @@ void MainWindow::restoreWorkspace()
     m_table->horizontalHeader()->restoreState(s.value(QStringLiteral("columns")).toByteArray());
 
     const int b = m_backendCombo->findData(s.value(QStringLiteral("backend")));
-    if (b >= 0) m_backendCombo->setCurrentIndex(b);       // triggers setBackend + reloadInterfaces
+    if (b >= 0) m_backendCombo->setCurrentIndex(b);
     const int i = m_ifaceCombo->findData(s.value(QStringLiteral("interface")));
     if (i >= 0) m_ifaceCombo->setCurrentIndex(i);
     m_bpfEdit->setText(s.value(QStringLiteral("bpf")).toString());
@@ -496,4 +491,4 @@ void MainWindow::closeEvent(QCloseEvent *event)
     event->accept();
 }
 
-} // namespace wh
+}

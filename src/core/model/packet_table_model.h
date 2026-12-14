@@ -8,9 +8,6 @@
 
 namespace wh {
 
-// MVC model (Ezust 13.1). Holds at most `capacity` packets: when a batch
-// overflows, the oldest rows are removed with beginRemoveRows, so memory
-// stays bounded during long captures (the old model had a "TO DO" here).
 class PacketTableModel : public QAbstractTableModel
 {
     Q_OBJECT
@@ -43,4 +40,4 @@ private:
     quint64       m_evicted = 0;
 };
 
-} // namespace wh
+}

@@ -33,7 +33,7 @@ private slots:
         PacketTableModel model(nullptr, 50);
         QAbstractItemModelTester tester(&model, QAbstractItemModelTester::FailureReportingMode::QtTest);
         model.append(makeBatch(30));
-        model.append(makeBatch(40, 31));          // overflows: evicts the oldest 20
+        model.append(makeBatch(40, 31));
         QCOMPARE(model.rowCount(), 50);
         QCOMPARE(model.evicted(), quint64(20));
         QCOMPARE(model.packetAt(0)->number, quint64(21));
@@ -74,7 +74,7 @@ private slots:
         QCOMPARE(top.size(), 2);
         QCOMPARE(top.front().counter.packets, quint64(5));
         for (int i = 0; i < 5; ++i) s.sampleRate();
-        QCOMPARE(int(s.packetsPerSecond().size()), 3);              // window bounded
+        QCOMPARE(int(s.packetsPerSecond().size()), 3);
         QCOMPARE(TrafficStats::formatBytes(1536), QStringLiteral("1.50 KB"));
     }
 
@@ -88,7 +88,7 @@ private slots:
         auto csv = ExporterRegistry::instance().create(QStringLiteral("csv"));
         QVERIFY(csv->write(buf, batch, nullptr));
         QVERIFY(buf.data().contains("\"say \"\"hi\"\", ok\""));
-        QCOMPARE(original->info, QStringLiteral("say \"hi\", ok"));   // the old exporter modified the packet
+        QCOMPARE(original->info, QStringLiteral("say \"hi\", ok"));
     }
 
     void registryLists()
@@ -102,8 +102,8 @@ private slots:
     {
         const Packet a = makeBatch(1).front();
         Packet b = a;
-        QCOMPARE(a->raw.constData(), b->raw.constData());          // same buffer
-        b.edit().info = QStringLiteral("changed");                    // detach on write
+        QCOMPARE(a->raw.constData(), b->raw.constData());
+        b.edit().info = QStringLiteral("changed");
         QVERIFY(a->info != b->info);
     }
 };

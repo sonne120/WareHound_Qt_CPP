@@ -8,25 +8,100 @@ The point of the project is to show, in one small codebase:
 - classic design patterns, in the names used by Ezust's *Introduction to Design Patterns in C++ with Qt*;
 - systems networking without Qt: `epoll`, `kqueue`, `poll`, raw `AF_PACKET` sockets, a non-blocking libpcap, and a TCP server driven by a reactor.
 
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│ Backend [Raw socket ▾]  Interface [eth0 ▾]  [tcp port 443   ] ▶ ■ ⌫    │
-├────────────────────────────────────────────────────────────────────────┤
-│ Filter [ (tcp or dns) and not port 22                    ] ✓ valid     │
-├───────────────────────────────────────────────────┬────────────────────┤
-│ No.  Time         Source      Destination  Proto  │ Capture summary    │
-│ 3134 16:37:09.289 192.168.1.42 151.101.1.69 TCP   │ Packets/s  ▁▂▅▇▇   │
-│ 3135 16:37:09.289 192.168.1.77 192.168.1.10 ARP   │ Protocols  ◔ donut │
-│ ...                                               │ Top talkers ▬▬▬    │
-├───────────────────────────────────────────────────┤ Top ports  table   │
-│ Details │ Hex dump   (layer tree / offset view)   │                    │
-└───────────────────────────────────────────────────┴────────────────────┘
- Captured: 3152   Shown: 3152 / 3152   Dropped: 0   Raw socket   Stream :9555
-```
+![WareHound capturing on en0 with libpcap + kqueue: packet table, details tree and statistics panel](img/img_1.png)
 
 ---
 
 ## Architecture
+
+```mermaid
+flowchart TB
+    subgraph APP["src/app · Qt Widgets"]
+        direction LR
+        MW["<b>MainWindow</b><br/>QAction · menus · toolbar<br/>QUndoStack · QSettings memento<br/><i>View</i>"]
+        CC["<b>CaptureController</b><br/>Façade · MVC controller<br/>composition root"]
+        MW --> CC
+    end
+
+    subgraph CAP["src/capture"]
+        direction TB
+        FAC["<b>CaptureBackendFactory</b><br/><i>Abstract Factory</i>"]
+        ICS["<b>ICaptureSource</b><br/>interface"]
+        RCS["<b>ReactorCaptureSource</b><br/><i>Template Method</i>"]
+        LSN["<b>LibsnifferSource</b><br/><i>Adapter</i>"]
+        SYN["<b>SyntheticSource</b><br/>generated frames"]
+        RAW["<b>RawSocketSource</b><br/>AF_PACKET + epoll"]
+        PCAP["<b>PcapReactorSource</b><br/>non-blocking libpcap"]
+        BAT["<b>PacketBatcher</b><br/>flush every 50 ms"]
+        FAC -. creates .-> ICS
+        ICS --- RCS & LSN & SYN
+        RCS --- RAW & PCAP
+        RAW & PCAP & LSN & SYN --> BAT
+    end
+
+    subgraph NET["src/core/net · src/io"]
+        direction TB
+        ISP["<b>IStreamPublisher</b><br/>interface"]
+        SS["<b>StreamServer</b><br/>QTcpServer acceptor<br/>+ N IoWorker QThreads"]
+        RSS["<b>ReactorStreamServer</b><br/>POSIX sockets on Reactor"]
+        FC["<b>FrameCodec</b><br/>JWT HS256 Verifier"]
+        ISP --- SS & RSS
+        SS & RSS --> FC
+    end
+
+    subgraph CORE["src/core"]
+        direction LR
+        PKT["<b>Packet</b><br/>QSharedData"]
+        FP["<b>FrameParser</b>"]
+        FE["<b>filter::Expression</b><br/>AST + <i>Visitor</i>"]
+        TS["<b>TrafficStats</b>"]
+        PTM["<b>PacketTableModel</b><br/>bounded ring"]
+        PFP["<b>PacketFilterProxy</b>"]
+        TV["<b>QTableView</b>"]
+        EXP["<b>ExporterRegistry</b><br/><i>Factory Method</i><br/>CSV · text · JSON Lines → QSaveFile"]
+        PTM --> PFP --> TV
+        FE -. filters .-> PFP
+    end
+
+    subgraph IO["src/io · Strategy"]
+        direction LR
+        R["<b>Reactor</b>"]
+        EP["EpollBackend<br/>Linux"]
+        KQ["KqueueBackend<br/>macOS / BSD"]
+        PL["PollBackend<br/>portable"]
+        R --- EP & KQ & PL
+    end
+
+    CC --> FAC
+    CC --> PTM
+    CC --> ISP
+    BAT == "QList#60;Packet#62;" ==> PTM
+    BAT ==> TS
+    BAT ==> ISP
+    RCS -. runs on .-> R
+    RSS -. runs on .-> R
+
+    classDef app  fill:#dbeafe,stroke:#2563eb,color:#0f172a
+    classDef cap  fill:#dcfce7,stroke:#16a34a,color:#0f172a
+    classDef net  fill:#fef3c7,stroke:#d97706,color:#0f172a
+    classDef core fill:#ede9fe,stroke:#7c3aed,color:#0f172a
+    classDef io   fill:#fee2e2,stroke:#dc2626,color:#0f172a
+    class MW,CC app
+    class FAC,ICS,RCS,LSN,SYN,RAW,PCAP,BAT cap
+    class ISP,SS,RSS,FC net
+    class PKT,FP,FE,TS,PTM,PFP,TV,EXP core
+    class R,EP,KQ,PL io
+    style APP  fill:#eff6ff,stroke:#2563eb,color:#1e3a8a
+    style CAP  fill:#f0fdf4,stroke:#16a34a,color:#14532d
+    style NET  fill:#fffbeb,stroke:#d97706,color:#78350f
+    style CORE fill:#f5f3ff,stroke:#7c3aed,color:#4c1d95
+    style IO   fill:#fef2f2,stroke:#dc2626,color:#7f1d1d
+```
+
+Thick arrows carry packet batches, thin arrows are calls, plain lines join an interface to its implementations, and dotted arrows mean "creates", "filters" or "runs on".
+
+<details>
+<summary>Plain-text version</summary>
 
 ```
                     ┌──────────────────────── src/app (Qt Widgets) ─────────────────────────┐
@@ -61,6 +136,8 @@ The point of the project is to show, in one small codebase:
 
  src/io:  Reactor ── Strategy: EpollBackend (Linux) │ KqueueBackend (macOS/BSD) │ PollBackend
 ```
+
+</details>
 
 Libraries:
 
@@ -102,33 +179,21 @@ The rules this follows:
 - **Backpressure everywhere.** The batcher has a pending limit. The model holds at most 200k rows (`beginRemoveRows` evicts the oldest). Each stream client has a soft limit (frames are dropped and counted) and a hard limit (the client is disconnected).
 - `Packet` is a `QSharedDataPointer`: copies are atomic ref-count bumps, and the model, proxy, stats and stream all share one buffer.
 
-## Design patterns
-
-| Pattern (Ezust)        | Where                                                   | Why                                                    |
-|------------------------|---------------------------------------------------------|--------------------------------------------------------|
-| Flyweight / implicit sharing | `Packet` (`QSharedData`)                          | cheap copies between threads and models                |
-| MVC / Model-View       | `PacketTableModel` + `PacketFilterProxy` + `QTableView` | lazy rows, sorting, filtering without copies           |
-| Façade / controller    | `CaptureController`                                     | the window never sees sockets, threads or factories    |
-| Abstract Factory       | `CaptureBackendFactory` → `ICaptureSource`              | backends chosen at runtime, `#if` kept in one file     |
-| Template Method        | `ReactorCaptureSource::start/stop` (final) → hooks      | the thread/reactor/stats skeleton is written once      |
-| Strategy               | `Reactor` backends epoll / kqueue / poll                | same API, chosen per OS (or forced in tests)           |
-| Adapter                | `LibsnifferSource` over `sniff::Pipeline`               | a third-party callback API behind our interface        |
-| Interpreter + Composite + Visitor | `filter::Node` = `variant<Match,Text,Not,And,Or>` | the DSL is an AST; eval and print are `std::visit`s |
-| Command                | `SetFilterCommand` on `QUndoStack` (`mergeWith`)        | Ctrl+Z on display filters, typing merges               |
-| Memento                | `MainWindow::saveWorkspace/restoreWorkspace` (`QSettings`, versioned) | window, splitter, columns, backend, filter |
-| Factory Method + Registry | `ExporterRegistry` (`Q_GLOBAL_STATIC`)              | new formats register themselves; dialog filter is generated |
-| Observer               | signals/slots across the whole app                      | sources, model, stats and stream are decoupled         |
-| Dependency Inversion   | `IStreamPublisher` (two implementations)                | the controller does not care how bytes reach sockets   |
-| RAII                   | `io::Fd`, `pcap_t` deleter, `QSaveFile`                 | no leaked descriptors on any error path                |
-
 ## Capture backends
 
-| id           | Platforms  | How it works                                                                                                    | Privileges |
-|--------------|------------|-----------------------------------------------------------------------------------------------------------------|------------|
-| `rawsocket`  | Linux      | `socket(AF_PACKET, SOCK_RAW)` in a level-triggered **epoll** reactor. The BPF filter is compiled with `pcap_compile` and attached with `SO_ATTACH_FILTER`. Timestamps come from `SO_TIMESTAMPNS` cmsg, drops from `PACKET_STATISTICS`, promiscuous mode from `PACKET_ADD_MEMBERSHIP` | `CAP_NET_RAW` |
-| `pcap`       | Linux, macOS | libpcap in **non-blocking immediate mode**. `pcap_get_selectable_fd` goes into the reactor (epoll or **kqueue**) and each wake-up runs `pcap_dispatch` for up to 512 packets | BPF access |
-| `libsniffer` | Linux, macOS | adapter over [libsniffer](https://github.com/sonne120/libsniffer)'s map/reduce `Pipeline` (pinned commit)      | as pcap |
-| `synthetic`  | all        | generates realistic TCP/UDP/DNS/QUIC/ARP/ICMP/IPv6 frames and runs them through the real `FrameParser`         | none |
+| Backend      | Platforms    | Mechanism                                         | Privileges    |
+|--------------|--------------|---------------------------------------------------|---------------|
+| `rawsocket`  | Linux        | `AF_PACKET` raw socket on an **epoll** reactor    | `CAP_NET_RAW` |
+| `pcap`       | Linux, macOS | non-blocking libpcap on **epoll** / **kqueue**    | BPF access    |
+| `libsniffer` | Linux, macOS | adapter over [libsniffer]'s map/reduce `Pipeline` | as `pcap`     |
+| `synthetic`  | all          | generated frames through the real `FrameParser`   | none          |
+
+- **rawsocket**: the BPF filter is compiled with `pcap_compile` and attached with `SO_ATTACH_FILTER`. Timestamps come from `SO_TIMESTAMPNS`, drops from `PACKET_STATISTICS`, promiscuous mode from `PACKET_ADD_MEMBERSHIP`.
+- **pcap**: immediate mode. `pcap_get_selectable_fd` is registered with the reactor, and each wake-up runs `pcap_dispatch` for up to 512 packets.
+- **libsniffer**: built from a pinned commit (`WAREHOUND_WITH_LIBSNIFFER`).
+- **synthetic**: realistic TCP, UDP, DNS, QUIC, ARP, ICMP and IPv6 traffic, useful for demos and tests.
+
+[libsniffer]: https://github.com/sonne120/libsniffer
 
 The parser handles Ethernet, 802.1Q/QinQ VLANs, Linux SLL, BSD loopback and raw IP. It decodes IPv4 (including fragments) and IPv6 (extension headers, RFC 5952 text form), plus ARP, ICMP/ICMPv6, TCP flags and UDP. DNS, mDNS and QUIC are recognised by port.
 
@@ -217,19 +282,6 @@ export WAREHOUND_STREAM_TOKEN=$(./WareHound --mint-token vitah)
 ./wh-stream-client 127.0.0.1 9555            # prints one JSON document per frame
 ```
 
-## Tests
-
-| Suite                | Covers                                                                                  |
-|----------------------|-----------------------------------------------------------------------------------------|
-| `tst_frame_parser`   | TCP flags, VLAN, IPv6 extension headers, ARP, fragments, BSD loopback, every truncated prefix of a frame, `QBENCHMARK` |
-| `tst_filter`         | data-driven: 16 expressions × 3 packets, error positions, canonical printing            |
-| `tst_packet_model`   | `QAbstractItemModelTester` on model + proxy, eviction, stats, CSV escaping, implicit sharing |
-| `tst_frame_codec`    | framing split at every boundary, size limit, JWT expiry/signature/audience, `alg:none`  |
-| `tst_reactor`        | **each available backend** (epoll, poll, kqueue): dispatch, writable interest, removal inside a handler, `post`/`stop` from another thread |
-| `tst_stream_servers` | **both servers**: streaming, AUTH before data, wrong scope, auth timeout, 8-client fan-out |
-| `tst_capture`        | factory, synthetic end-to-end, batcher drops, real **AF_PACKET + epoll** capture on `lo` (root) |
-
-CI (GitHub Actions) runs Linux Debug and ASan/UBSan with libkqueue, so all three reactor backends are tested on Linux. A second job builds and tests natively on macOS.
 
 ## Layout
 

@@ -77,4 +77,4 @@ void PacketDetailsView::showPacket(const Packet &p)
     m_hex->setPlainText(p->raw.isEmpty() ? tr("(raw bytes were not kept)") : hexDump(p->raw));
 }
 
-} // namespace wh
+}

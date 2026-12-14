@@ -9,7 +9,6 @@ namespace {
 
 QColor protocolTint(const QString &proto)
 {
-    // Very light tints that still read in dark mode with the default palette text.
     if (proto == u"TCP")                       return QColor(231, 239, 253);
     if (proto == u"UDP" || proto == u"QUIC")   return QColor(232, 246, 236);
     if (proto == u"DNS" || proto == u"mDNS")   return QColor(240, 236, 250);
@@ -18,7 +17,7 @@ QColor protocolTint(const QString &proto)
     return {};
 }
 
-} // namespace
+}
 
 PacketTableModel::PacketTableModel(QObject *parent, int capacity)
     : QAbstractTableModel(parent), m_capacity(std::max(1, capacity))
@@ -105,7 +104,6 @@ void PacketTableModel::append(const QList<Packet> &batch)
 {
     if (batch.isEmpty()) return;
 
-    // A batch bigger than the capacity: keep only its tail.
     const qsizetype take = std::min<qsizetype>(batch.size(), m_capacity);
     const qsizetype overflow = m_rows.size() + take - m_capacity;
     if (overflow > 0) evict(int(overflow));
@@ -145,4 +143,4 @@ void PacketTableModel::setCapacity(int capacity)
     if (m_rows.size() > m_capacity) evict(int(m_rows.size() - m_capacity));
 }
 
-} // namespace wh
+}

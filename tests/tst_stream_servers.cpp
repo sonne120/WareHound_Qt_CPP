@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: MIT
-// One protocol, two implementations (Qt threads vs. epoll/kqueue reactor):
-// the same data-driven tests run against both through IStreamPublisher.
 #include "io/reactor_stream_server.h"
 #include "net/frame_codec.h"
 #include "net/jwt.h"
@@ -46,7 +44,6 @@ QByteArray token(const QString &scope, qint64 ttl = 300)
                           kSecret);
 }
 
-// Minimal blocking client built on the same FrameCodec.
 class Client
 {
 public:
@@ -60,9 +57,6 @@ public:
         m_sock.write(QByteArray::fromStdString(net::FrameCodec::encode(msg.toStdString())));
         m_sock.flush();
     }
-    // Next frame, waiting up to `ms`. Empty optional on timeout/disconnect.
-    // Waits with QTest::qWait, not waitForReadyRead: the Qt server's acceptor
-    // lives on this (main) thread and needs the event loop to hand sockets off.
     std::optional<QByteArray> next(int ms = 3000)
     {
         QDeadlineTimer deadline(ms);
@@ -98,7 +92,7 @@ QList<Packet> batch(int n)
         out << *FrameParser::parse(reinterpret_cast<const std::uint8_t *>(f.constData()), std::size_t(f.size()), quint64(i + 1));
     return out;
 }
-} // namespace
+}
 
 class TestStreamServers : public QObject
 {
@@ -149,7 +143,7 @@ private slots:
         QVERIFY(c.connectTo(server->port()));
         QCOMPARE(c.nextJson().value(u"auth").toBool(), true);
 
-        server->publish(batch(1));                      // not authenticated: must not receive it
+        server->publish(batch(1));
         QVERIFY(!c.next(300));
 
         c.send("AUTH " + token(QStringLiteral("stream:read")));

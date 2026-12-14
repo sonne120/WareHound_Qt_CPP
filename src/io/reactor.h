@@ -1,12 +1,4 @@
 // SPDX-License-Identifier: MIT
-// Single-threaded I/O reactor in pure C++ (no Qt).
-//
-//   Linux  : epoll  (level-triggered)  + eventfd wake-up
-//   macOS  : kqueue                    + EVFILT_USER wake-up
-//   other  : poll()                    + self-pipe wake-up
-//
-// The backend is a Strategy chosen at construction; tests run the same
-// suite against every backend available on the build host.
 #pragma once
 
 #include <chrono>
@@ -18,7 +10,6 @@
 
 namespace wh::io {
 
-// RAII file descriptor: close() exactly once, move-only.
 class Fd
 {
 public:
@@ -44,9 +35,9 @@ inline constexpr std::uint32_t Readable = 1u << 0;
 inline constexpr std::uint32_t Writable = 1u << 1;
 inline constexpr std::uint32_t Error    = 1u << 2;
 inline constexpr std::uint32_t Hangup   = 1u << 3;
-} // namespace Event
+}
 
-class ReactorBackend;   // Strategy
+class ReactorBackend;
 
 class Reactor
 {
@@ -59,23 +50,18 @@ public:
     Reactor(const Reactor &) = delete;
     Reactor &operator=(const Reactor &) = delete;
 
-    // Registration: call from the reactor thread (or before run()).
     void add(int fd, std::uint32_t interest, Handler handler);
     void modify(int fd, std::uint32_t interest);
     void remove(int fd);
     bool contains(int fd) const;
     std::size_t size() const;
 
-    // Waits up to `timeout` (negative = forever), dispatches ready handlers.
-    // Returns the number of handlers called. A handler may add/remove fds,
-    // including its own.
     int poll(std::chrono::milliseconds timeout);
 
-    // Thread-safe: queue a task to run on the reactor thread (wakes poll()).
     void post(std::function<void()> task);
 
-    void run();          // poll() until stop()
-    void stop();         // thread-safe; wakes a blocked poll()
+    void run();
+    void stop();
     bool stopRequested() const;
     void resetStop();
 
@@ -88,4 +74,4 @@ private:
     std::unique_ptr<Impl> d;
 };
 
-} // namespace wh::io
+}

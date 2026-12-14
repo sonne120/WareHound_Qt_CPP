@@ -45,4 +45,4 @@ QString CaptureBackendFactory::defaultBackend()
     return available().front().id;
 }
 
-} // namespace wh::capture
+}

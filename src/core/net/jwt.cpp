@@ -28,7 +28,7 @@ QByteArray hmac(const QByteArray &input, const QByteArray &key)
     return QMessageAuthenticationCode::hash(input, key, QCryptographicHash::Sha256);
 }
 
-} // namespace
+}
 
 bool constTimeEqual(const QByteArray &a, const QByteArray &b)
 {
@@ -56,15 +56,12 @@ std::variant<Principal, QString> Verifier::verify(const QByteArray &token) const
     const auto sig = unb64url(parts[2]);
     if (!hdr || !pl || !sig) return QStringLiteral("bad base64");
 
-    // 1. Algorithm is fixed by the server, never taken from the token.
     if (QJsonDocument::fromJson(*hdr).object().value(QStringLiteral("alg")).toString() != u"HS256")
         return QStringLiteral("unexpected alg");
 
-    // 2. Signature, compared in constant time.
     if (!constTimeEqual(hmac(parts[0] + '.' + parts[1], key), *sig))
         return QStringLiteral("bad signature");
 
-    // 3. Lifetime.
     const QJsonObject c = QJsonDocument::fromJson(*pl).object();
     const qint64 now = QDateTime::currentSecsSinceEpoch();
     if (!c.contains(QStringLiteral("exp")) || c[QStringLiteral("exp")].toInteger() + leeway.count() < now)
@@ -72,7 +69,6 @@ std::variant<Principal, QString> Verifier::verify(const QByteArray &token) const
     if (c.contains(QStringLiteral("nbf")) && c[QStringLiteral("nbf")].toInteger() - leeway.count() > now)
         return QStringLiteral("token not yet valid");
 
-    // 4. Who issued it and for whom.
     if (!issuer.isEmpty() && c[QStringLiteral("iss")].toString() != issuer)
         return QStringLiteral("wrong issuer");
     if (!audience.isEmpty()) {
@@ -89,4 +85,4 @@ std::variant<Principal, QString> Verifier::verify(const QByteArray &token) const
     return p;
 }
 
-} // namespace wh::net::jwt
+}

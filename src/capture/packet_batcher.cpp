@@ -57,4 +57,4 @@ void PacketBatcher::flush()
     emit batchReady(batch);
 }
 
-} // namespace wh::capture
+}

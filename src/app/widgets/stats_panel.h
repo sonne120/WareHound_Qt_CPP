@@ -16,7 +16,6 @@ class QBarCategoryAxis;
 
 namespace wh {
 
-// View only: renders a TrafficStats snapshot. Knows nothing about capture.
 class StatsPanel : public QWidget
 {
     Q_OBJECT
@@ -36,4 +35,4 @@ private:
     QTableWidget         *m_ports;
 };
 
-} // namespace wh
+}

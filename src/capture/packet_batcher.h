@@ -12,10 +12,6 @@
 
 namespace wh::capture {
 
-// Producer/consumer hand-off between a capture thread and the GUI thread.
-// push() is called from any thread (short critical section); a QTimer on the
-// owner's thread swaps the buffer and emits one batch. When the GUI falls
-// behind, packets are dropped and counted instead of growing memory.
 class PacketBatcher : public QObject
 {
     Q_OBJECT
@@ -23,9 +19,9 @@ public:
     explicit PacketBatcher(QObject *parent = nullptr);
 
     void configure(std::chrono::milliseconds interval, int maxPending);
-    void push(Packet p);                 // thread-safe
-    void start();                        // owner thread
-    void stop();                         // owner thread; flushes what is pending
+    void push(Packet p);
+    void start();
+    void stop();
     void clear();
 
     quint64 dropped() const { return m_dropped.load(std::memory_order_relaxed); }
@@ -43,4 +39,4 @@ private:
     std::atomic<quint64> m_dropped{0};
 };
 
-} // namespace wh::capture
+}

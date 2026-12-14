@@ -1,4 +1,3 @@
-# ---- core: value types, parser, filter language, models, stats, network -----
 add_library(warehound_core STATIC
     core/packet/packet.h
     core/packet/frame_parser.h        core/packet/frame_parser.cpp
@@ -16,7 +15,6 @@ target_include_directories(warehound_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/cor
 target_link_libraries(warehound_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network)
 warehound_set_warnings(warehound_core)
 
-# ---- io: POSIX reactor (epoll / kqueue / poll) and the raw-socket server ----
 add_library(warehound_io STATIC
     io/reactor.h                 io/reactor.cpp
     io/reactor_stream_server.h   io/reactor_stream_server.cpp)
@@ -30,7 +28,6 @@ if(WAREHOUND_WITH_LIBKQUEUE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(warehound_io PRIVATE PkgConfig::LIBKQUEUE)
 endif()
 
-# ---- capture: backends behind ICaptureSource --------------------------------
 add_library(warehound_capture STATIC
     capture/capture_source.h
     capture/packet_batcher.h                 capture/packet_batcher.cpp

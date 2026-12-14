@@ -55,10 +55,8 @@ int main(int argc, char *argv[])
         return 0;
     }
 
-    // Red border for an invalid display filter (dynamic property selector).
     app.setStyleSheet(u"QLineEdit[invalid=\"true\"] { border: 1px solid #d33; border-radius: 3px; }"_s);
 
-    // Composition root: the only place where concrete classes meet.
     wh::CaptureController controller;
     if (cli.isSet(backendOpt) && !controller.setBackend(cli.value(backendOpt)))
         qWarning("Unknown backend %s", qPrintable(cli.value(backendOpt)));

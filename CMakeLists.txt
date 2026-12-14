@@ -20,7 +20,7 @@ include(WareHoundWarnings)
 include(WareHoundDependencies)
 
 find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network Charts)
-qt_standard_project_setup()            # AUTOMOC/AUTOUIC/AUTORCC, GNUInstallDirs
+qt_standard_project_setup()
 
 if(WAREHOUND_ENABLE_SANITIZERS AND NOT MSVC)
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)

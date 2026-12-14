@@ -13,16 +13,6 @@
 
 namespace wh::io {
 
-// The same wire protocol as net::StreamServer, written directly on
-// non-blocking POSIX sockets and the Reactor (epoll on Linux):
-//
-//   reactor thread
-//     listen fd  --Readable--> accept4() until EAGAIN, TCP_NODELAY
-//     client fd  --Readable--> recv() until EAGAIN -> FrameCodec -> AUTH/PING
-//                --Writable--> flush pending bytes; Writable interest is on
-//                              ONLY while the per-client buffer is non-empty
-//   GUI thread
-//     publish() -> encode once -> reactor.post(task) -> fan out
 class ReactorStreamServer final : public net::IStreamPublisher
 {
 public:
@@ -62,7 +52,7 @@ private:
     Options                                    m_options;
     std::unique_ptr<Reactor>                   m_reactor;
     Fd                                         m_listen;
-    std::unordered_map<int, std::unique_ptr<Conn>> m_conns;   // reactor thread only
+    std::unordered_map<int, std::unique_ptr<Conn>> m_conns;
     std::thread                                m_thread;
     std::atomic<bool>                          m_running{false};
     std::atomic<int>                           m_clients{0};
@@ -70,4 +60,4 @@ private:
     quint16                                    m_port = 0;
 };
 
-} // namespace wh::io
+}

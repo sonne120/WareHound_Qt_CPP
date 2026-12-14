@@ -10,9 +10,6 @@
 
 namespace wh::capture {
 
-// Generates realistic Ethernet frames (TCP/UDP/DNS/ARP/ICMP/IPv6) at a fixed
-// rate and runs them through the real FrameParser. Needs no privileges:
-// used for demos, UI work and the end-to-end tests.
 class SyntheticSource final : public ICaptureSource
 {
     Q_OBJECT
@@ -42,4 +39,4 @@ private:
     std::atomic<quint64> m_received{0};
 };
 
-} // namespace wh::capture
+}

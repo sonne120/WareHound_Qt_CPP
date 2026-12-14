@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-// Hand-built frames shared by the test suites.
 #pragma once
 
 #include <QByteArray>
@@ -38,9 +37,9 @@ inline QByteArray ethernetIpv6Udp(quint16 sport, quint16 dport, bool hopByHop)
     char *ip = f.data() + 14;
     ip[0] = char(0x60);
     ip[6] = char(hopByHop ? 0 : 17);
-    ip[8] = char(0xfe); ip[9] = char(0x80); ip[23] = 1;          // fe80::1
-    ip[24] = char(0x20); ip[25] = char(0x01); ip[26] = char(0x0d); ip[27] = char(0xb8); ip[39] = 2; // 2001:db8::2
-    if (hopByHop) { ip[40] = 17; ip[41] = 0; }                    // next = UDP, len 8 bytes
+    ip[8] = char(0xfe); ip[9] = char(0x80); ip[23] = 1;
+    ip[24] = char(0x20); ip[25] = char(0x01); ip[26] = char(0x0d); ip[27] = char(0xb8); ip[39] = 2;
+    if (hopByHop) { ip[40] = 17; ip[41] = 0; }
     char *udp = ip + 40 + ext;
     qToBigEndian(sport, udp);
     qToBigEndian(dport, udp + 2);
@@ -61,4 +60,4 @@ inline QByteArray arpRequest()
     return f;
 }
 
-} // namespace wh::test
+}

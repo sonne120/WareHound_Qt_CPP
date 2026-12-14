@@ -14,7 +14,6 @@ Q_LOGGING_CATEGORY(lcStream, "warehound.stream")
 
 namespace wh::net {
 
-// ---- Session: one client, lives in exactly one IoWorker thread ----------
 class Session : public QObject
 {
     Q_OBJECT
@@ -50,12 +49,12 @@ public:
     {
         if (!m_authenticated || m_sock.state() != QAbstractSocket::ConnectedState) return;
         const qint64 queued = m_sock.bytesToWrite();
-        if (queued > m_server->m_options.hardLimitBytes) {         // hopelessly slow consumer
+        if (queued > m_server->m_options.hardLimitBytes) {
             qCWarning(lcStream) << "client too slow, disconnecting" << m_sock.peerAddress().toString();
             m_sock.abort();
             return;
         }
-        if (queued > m_server->m_options.softLimitBytes) {         // backpressure: drop, don't buffer
+        if (queued > m_server->m_options.softLimitBytes) {
             m_server->m_dropped.fetch_add(1, std::memory_order_relaxed);
             return;
         }
@@ -96,7 +95,7 @@ private:
     void deny(const QString &why)
     {
         sendJson({{QStringLiteral("type"), QStringLiteral("error")}, {QStringLiteral("message"), why}});
-        m_sock.disconnectFromHost();                    // flushes the error first
+        m_sock.disconnectFromHost();
     }
 
     void sendJson(const QJsonObject &o) { writeRaw(QJsonDocument(o).toJson(QJsonDocument::Compact)); }
@@ -108,12 +107,11 @@ private:
 
     StreamServer *m_server;
     QTcpSocket    m_sock;
-    FrameCodec    m_codec{64 * 1024};                    // clients only send tiny control frames
+    FrameCodec    m_codec{64 * 1024};
     QTimer        m_authTimer;
     bool          m_authenticated;
 };
 
-// ---- IoWorker: owns the sessions of one thread --------------------------
 class IoWorker : public QObject
 {
     Q_OBJECT
@@ -122,7 +120,7 @@ public:
 
     void adopt(qintptr fd)
     {
-        auto *s = new Session(fd, m_server, this);       // created IN this thread
+        auto *s = new Session(fd, m_server, this);
         connect(s, &QObject::destroyed, this, [this] { changeCount(-1); });
         changeCount(+1);
     }
@@ -149,14 +147,13 @@ private:
     StreamServer *m_server;
 };
 
-// ---- StreamServer -------------------------------------------------------
 StreamServer::StreamServer(Options options, QObject *parent)
     : QTcpServer(parent), m_options(std::move(options))
 {
     for (int i = 0; i < std::max(1, m_options.threads); ++i) {
         auto *t = new QThread(this);
         t->setObjectName(QStringLiteral("stream-io-%1").arg(i));
-        auto *w = new IoWorker(this);                    // no parent: moved to the thread
+        auto *w = new IoWorker(this);
         w->moveToThread(t);
         connect(t, &QThread::finished, w, &QObject::deleteLater);
         connect(w, &IoWorker::countChanged, this, [this] { emit clientCountChanged(m_clients.load()); });
@@ -219,12 +216,12 @@ QByteArray StreamServer::encodeBatch(const QList<Packet> &batch)
 
 void StreamServer::publish(const QList<Packet> &batch)
 {
-    if (batch.isEmpty() || m_clients.load() == 0) return;     // nothing to do, no JSON cost
-    const QByteArray frame = encodeBatch(batch);              // serialise once
+    if (batch.isEmpty() || m_clients.load() == 0) return;
+    const QByteArray frame = encodeBatch(batch);
     for (IoWorker *w : std::as_const(m_workers))
         QMetaObject::invokeMethod(w, [w, frame] { w->broadcast(frame); }, Qt::QueuedConnection);
 }
 
-} // namespace wh::net
+}
 
 #include "stream_server.moc"
