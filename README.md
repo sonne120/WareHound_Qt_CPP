@@ -4,7 +4,6 @@ A network packet analyzer written in **C++20 and Qt 6**. It captures live traffi
 ![WareHound capturing on en0 with libpcap + kqueue: packet table, details tree and statistics panel](img/img_1.png)
 
 ## Architecture
-
 One Model, two front-ends. The Qt Widgets app is built with **MVP**, the QML app with **MVVM**, and both sit on the same Model façade and the same shared presentation logic.
 
 ```
