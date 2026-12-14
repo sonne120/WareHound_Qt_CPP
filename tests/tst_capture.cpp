@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 #include "capture_factory.h"
-#include "backends/synthetic_source.h"
 #include "packet_batcher.h"
 
 #include <QSignalSpy>
+#include <algorithm>
 #include <QTest>
-#include <QUdpSocket>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 using namespace wh;
@@ -21,37 +23,13 @@ private slots:
     {
         const auto all = CaptureBackendFactory::available();
         QVERIFY(!all.isEmpty());
-        QCOMPARE(all.back().id, QStringLiteral("synthetic"));
+        QVERIFY(std::any_of(all.cbegin(), all.cend(), [](const BackendInfo &b) { return b.id == u"pcap"; }));
         for (const BackendInfo &b : all) {
             auto src = CaptureBackendFactory::create(b.id);
             QVERIFY2(src, qPrintable(b.id));
             QCOMPARE(src->backendId(), b.id);
         }
         QVERIFY(!CaptureBackendFactory::create(QStringLiteral("nope")));
-    }
-
-    void syntheticEndToEnd()
-    {
-        SyntheticSource src;
-        src.setPacketsPerSecond(2000);
-        QSignalSpy ready(&src, &ICaptureSource::packetsReady);
-        QSignalSpy started(&src, &ICaptureSource::started);
-        CaptureOptions o;
-        o.interfaceName = src.interfaces().front().name;
-        QVERIFY(src.start(o));
-        QCOMPARE(started.count(), 1);
-        QTRY_VERIFY(ready.count() >= 3);
-        src.stop();
-        QVERIFY(!src.isRunning());
-
-        quint64 last = 0;
-        for (const auto &args : std::as_const(ready))
-            for (const Packet &p : args.at(0).value<QList<Packet>>()) {
-                QVERIFY(p->number > last);
-                last = p->number;
-                QVERIFY(!p->protocol.isEmpty());
-            }
-        QCOMPARE(src.counters().received, last);
     }
 
     void batcherDropsWhenFull()
@@ -78,8 +56,14 @@ private slots:
         o.interfaceName = QStringLiteral("lo");
         o.bpfFilter = QStringLiteral("udp port 54321");
         QVERIFY(src->start(o));
-        QUdpSocket s;
-        for (int i = 0; i < 5; ++i) s.writeDatagram("x", QHostAddress::LocalHost, 54321);
+        const int s = ::socket(AF_INET, SOCK_DGRAM, 0);       // plain POSIX: no QtNetwork needed
+        sockaddr_in to{};
+        to.sin_family = AF_INET;
+        to.sin_port = htons(54321);
+        to.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        for (int i = 0; i < 5; ++i)
+            ::sendto(s, "x", 1, 0, reinterpret_cast<const sockaddr *>(&to), sizeof to);
+        ::close(s);
         QTRY_VERIFY(ready.count() > 0);
         const Packet p = ready.front().at(0).value<QList<Packet>>().front();
         QCOMPARE(p->dstPort, quint16(54321));

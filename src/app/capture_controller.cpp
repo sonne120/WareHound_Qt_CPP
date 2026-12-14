@@ -2,8 +2,6 @@
 #include "capture_controller.h"
 
 #include "export/exporters.h"
-#include "io/reactor_stream_server.h"
-#include "net/stream_server.h"
 
 #include <QLoggingCategory>
 #include <QSaveFile>
@@ -11,16 +9,6 @@
 Q_LOGGING_CATEGORY(lcApp, "warehound.app")
 
 namespace wh {
-namespace {
-
-std::optional<net::jwt::Verifier> streamVerifier()
-{
-    const QByteArray secret = qgetenv("WAREHOUND_STREAM_SECRET");
-    if (secret.isEmpty()) return std::nullopt;
-    return net::jwt::Verifier{secret, QStringLiteral("warehound"), QStringLiteral("warehound-stream")};
-}
-
-}
 
 CaptureController::CaptureController(QObject *parent)
     : QObject(parent), m_model(new PacketTableModel(this)), m_proxy(new PacketFilterProxy(this))
@@ -37,7 +25,6 @@ CaptureController::CaptureController(QObject *parent)
 CaptureController::~CaptureController()
 {
     stop();
-    stopStreaming();
 }
 
 bool CaptureController::setBackend(const QString &id)
@@ -120,7 +107,6 @@ void CaptureController::onBatch(const QList<Packet> &batch)
 {
     m_model->append(batch);
     m_stats.addBatch(batch);
-    if (m_stream) m_stream->publish(batch);
     emit packetsAppended(int(batch.size()));
 }
 
@@ -144,33 +130,6 @@ bool CaptureController::exportPackets(const QString &path, const QString &export
     if (!file.commit()) { if (error) *error = file.errorString(); return false; }
     qCInfo(lcApp) << "exported" << packets.size() << "packets to" << path;
     return true;
-}
-
-bool CaptureController::startStreaming(StreamImpl impl, quint16 port, QString *error)
-{
-    stopStreaming();
-    std::unique_ptr<net::IStreamPublisher> server;
-    if (impl == StreamImpl::Reactor) {
-        io::ReactorStreamServer::Options o;
-        o.verifier = streamVerifier();
-        server = std::make_unique<io::ReactorStreamServer>(std::move(o));
-    } else {
-        net::StreamServer::Options o;
-        o.verifier = streamVerifier();
-        server = std::make_unique<net::StreamServer>(std::move(o));
-    }
-    if (!server->startListening(QHostAddress::Any, port, error)) return false;
-    m_stream = std::move(server);
-    emit streamChanged();
-    return true;
-}
-
-void CaptureController::stopStreaming()
-{
-    if (!m_stream) return;
-    m_stream->stopListening();
-    m_stream.reset();
-    emit streamChanged();
 }
 
 }

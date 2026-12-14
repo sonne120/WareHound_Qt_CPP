@@ -5,6 +5,7 @@
 #  include <arpa/inet.h>
 #  include <linux/filter.h>
 #  include <linux/if_packet.h>
+#  include <net/if_arp.h>
 #  include <net/ethernet.h>
 #  include <net/if.h>
 #  include <pcap/pcap.h>
@@ -137,6 +138,9 @@ void RawSocketSource::onReadable()
             if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) return;
             throw std::runtime_error(std::string("recvmsg: ") + std::strerror(errno));
         }
+        // Loopback hands every frame to AF_PACKET twice (outgoing + incoming copy);
+        // keep one, as libpcap does.
+        if (from.sll_pkttype == PACKET_OUTGOING && from.sll_hatype == ARPHRD_LOOPBACK) continue;
 
         QDateTime ts;
         for (cmsghdr *c = CMSG_FIRSTHDR(&msg); c; c = CMSG_NXTHDR(&msg, c)) {

@@ -49,7 +49,6 @@ private:
     void onCurrentRowChanged(const QModelIndex &current);
     void openPacketDialog(const QModelIndex &index);
     void exportPackets();
-    void toggleStreaming(bool on);
     void refreshStatus();
     void showAbout();
 
@@ -60,13 +59,12 @@ private:
     QUndoStack         m_undo;
 
     QAction *m_startAct = nullptr, *m_stopAct = nullptr, *m_clearAct = nullptr;
-    QAction *m_exportAct = nullptr, *m_streamAct = nullptr, *m_autoScrollAct = nullptr;
+    QAction *m_exportAct = nullptr, *m_autoScrollAct = nullptr;
     QAction *m_undoAct = nullptr, *m_redoAct = nullptr, *m_focusFilterAct = nullptr;
 
     QComboBox  *m_backendCombo = nullptr;
     QComboBox  *m_ifaceCombo = nullptr;
     QLineEdit  *m_bpfEdit = nullptr;
-    QComboBox  *m_streamImplCombo = nullptr;
     QLineEdit  *m_filterEdit = nullptr;
     QLabel     *m_filterHint = nullptr;
     QTimer      m_filterDebounce;
@@ -80,7 +78,7 @@ private:
     QDockWidget       *m_statsDock = nullptr;
 
     QLabel *m_statusCaptured = nullptr, *m_statusShown = nullptr, *m_statusDropped = nullptr;
-    QLabel *m_statusBackend = nullptr, *m_statusStream = nullptr;
+    QLabel *m_statusBackend = nullptr;
 };
 
 }

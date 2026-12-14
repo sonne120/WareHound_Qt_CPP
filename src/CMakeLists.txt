@@ -6,20 +6,14 @@ add_library(warehound_core STATIC
     core/model/packet_table_model.h   core/model/packet_table_model.cpp
     core/model/packet_filter_proxy.h  core/model/packet_filter_proxy.cpp
     core/stats/traffic_stats.h        core/stats/traffic_stats.cpp
-    core/export/exporters.h           core/export/exporters.cpp
-    core/net/frame_codec.h
-    core/net/jwt.h                    core/net/jwt.cpp
-    core/net/stream_publisher.h
-    core/net/stream_server.h          core/net/stream_server.cpp)
+    core/export/exporters.h           core/export/exporters.cpp)
 target_include_directories(warehound_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core)
-target_link_libraries(warehound_core PUBLIC Qt6::Core Qt6::Gui Qt6::Network)
+target_link_libraries(warehound_core PUBLIC Qt6::Core Qt6::Gui)
 warehound_set_warnings(warehound_core)
 
 add_library(warehound_io STATIC
-    io/reactor.h                 io/reactor.cpp
-    io/reactor_stream_server.h   io/reactor_stream_server.cpp)
+    io/reactor.h                 io/reactor.cpp)
 target_include_directories(warehound_io PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(warehound_io PUBLIC warehound_core)
 warehound_set_warnings(warehound_io)
 if(WAREHOUND_WITH_LIBKQUEUE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(PkgConfig REQUIRED)
@@ -34,7 +28,6 @@ add_library(warehound_capture STATIC
     capture/reactor_capture_source.h         capture/reactor_capture_source.cpp
     capture/backends/raw_socket_source.h     capture/backends/raw_socket_source.cpp
     capture/backends/pcap_reactor_source.h   capture/backends/pcap_reactor_source.cpp
-    capture/backends/synthetic_source.h      capture/backends/synthetic_source.cpp
     capture/capture_factory.h                capture/capture_factory.cpp)
 target_include_directories(warehound_capture PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/capture)
 target_link_libraries(warehound_capture PUBLIC warehound_core warehound_io warehound_pcap)

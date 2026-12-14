@@ -33,7 +33,6 @@
 namespace wh {
 namespace {
 constexpr int kWorkspaceVersion = 2;
-constexpr quint16 kDefaultStreamPort = 9555;
 }
 
 MainWindow::MainWindow(CaptureController *controller, QWidget *parent)
@@ -58,12 +57,6 @@ MainWindow::MainWindow(CaptureController *controller, QWidget *parent)
         refreshStatus();
     });
     connect(m_ctl, &CaptureController::packetsAppended, this, &MainWindow::refreshStatus);
-    connect(m_ctl, &CaptureController::streamChanged, this, [this] {
-        const QSignalBlocker block(m_streamAct);
-        m_streamAct->setChecked(m_ctl->stream() != nullptr);
-        m_streamImplCombo->setEnabled(m_ctl->stream() == nullptr);
-        refreshStatus();
-    });
     connect(m_ctl, &CaptureController::backendChanged, this, [this] { reloadInterfaces(); refreshStatus(); });
 
     reloadBackends();
@@ -93,11 +86,6 @@ void MainWindow::createActions()
     m_exportAct = new QAction(st->standardIcon(QStyle::SP_DialogSaveButton), tr("&Export…"), this);
     m_exportAct->setShortcut(QKeySequence::SaveAs);
     connect(m_exportAct, &QAction::triggered, this, &MainWindow::exportPackets);
-
-    m_streamAct = new QAction(st->standardIcon(QStyle::SP_DriveNetIcon), tr("Live &stream server"), this);
-    m_streamAct->setCheckable(true);
-    m_streamAct->setStatusTip(tr("Serve captured packets to other front-ends over TCP (length-prefixed JSON)"));
-    connect(m_streamAct, &QAction::toggled, this, &MainWindow::toggleStreaming);
 
     m_autoScrollAct = new QAction(tr("&Auto-scroll"), this);
     m_autoScrollAct->setCheckable(true);
@@ -129,8 +117,6 @@ void MainWindow::createMenus()
 
     QMenu *cap = menuBar()->addMenu(tr("&Capture"));
     cap->addActions({m_startAct, m_stopAct, m_clearAct});
-    cap->addSeparator();
-    cap->addAction(m_streamAct);
 
     QMenu *view = menuBar()->addMenu(tr("&View"));
     view->addAction(m_autoScrollAct);
@@ -172,13 +158,6 @@ void MainWindow::createToolBar()
 
     tb->addSeparator();
     tb->addActions({m_startAct, m_stopAct, m_clearAct});
-    tb->addSeparator();
-    m_streamImplCombo = new QComboBox;
-    m_streamImplCombo->addItem(tr("Qt threads"), int(CaptureController::StreamImpl::QtThreads));
-    m_streamImplCombo->addItem(tr("Reactor (epoll/kqueue)"), int(CaptureController::StreamImpl::Reactor));
-    m_streamImplCombo->setToolTip(tr("Stream server implementation"));
-    tb->addWidget(m_streamImplCombo);
-    tb->addAction(m_streamAct);
 }
 
 void MainWindow::createCentral()
@@ -250,8 +229,7 @@ void MainWindow::createStatusBar()
     m_statusShown    = new QLabel;
     m_statusDropped  = new QLabel;
     m_statusBackend  = new QLabel;
-    m_statusStream   = new QLabel;
-    for (QLabel *l : {m_statusCaptured, m_statusShown, m_statusDropped, m_statusBackend, m_statusStream})
+    for (QLabel *l : {m_statusCaptured, m_statusShown, m_statusDropped, m_statusBackend})
         statusBar()->addPermanentWidget(l);
 }
 
@@ -401,20 +379,6 @@ void MainWindow::exportPackets()
         statusBar()->showMessage(tr("Exported to %1").arg(path), 5000);
 }
 
-void MainWindow::toggleStreaming(bool on)
-{
-    if (!on) { m_ctl->stopStreaming(); m_streamImplCombo->setEnabled(true); return; }
-    const auto impl = CaptureController::StreamImpl(m_streamImplCombo->currentData().toInt());
-    QString error;
-    if (!m_ctl->startStreaming(impl, kDefaultStreamPort, &error)) {
-        const QSignalBlocker block(m_streamAct);
-        m_streamAct->setChecked(false);
-        QMessageBox::warning(this, tr("Stream server"), tr("Could not listen on port %1: %2").arg(kDefaultStreamPort).arg(error));
-        return;
-    }
-    m_streamImplCombo->setEnabled(false);
-}
-
 void MainWindow::refreshStatus()
 {
     const auto c = m_ctl->counters();
@@ -422,10 +386,6 @@ void MainWindow::refreshStatus()
     m_statusShown->setText(tr("Shown: %1 / %2").arg(m_ctl->proxy()->rowCount()).arg(m_ctl->model()->rowCount()));
     m_statusDropped->setText(tr("Dropped: %1").arg(c.kernelDropped + c.queueDropped));
     m_statusBackend->setText(m_backendCombo->currentText());
-    if (const auto *s = m_ctl->stream())
-        m_statusStream->setText(tr("Stream :%1 — %2 client(s)").arg(s->port()).arg(s->clients()));
-    else
-        m_statusStream->clear();
 }
 
 void MainWindow::showAbout()
@@ -433,10 +393,8 @@ void MainWindow::showAbout()
     QMessageBox::about(this, tr("About WareHound"),
         tr("<h3>WareHound %1</h3>"
            "<p>Network packet analyzer: Qt %2 Widgets, libpcap, raw AF_PACKET sockets "
-           "and an epoll/kqueue reactor, optional libsniffer pipeline.</p>"
-           "<p>Live stream server on TCP %3 (length-prefixed JSON, optional JWT).</p>")
-            .arg(QApplication::applicationVersion(), QString::fromLatin1(qVersion()))
-            .arg(kDefaultStreamPort));
+           "and an epoll/kqueue reactor, optional libsniffer pipeline.</p>")
+            .arg(QApplication::applicationVersion(), QString::fromLatin1(qVersion())));
 }
 
 void MainWindow::saveWorkspace() const
@@ -453,7 +411,6 @@ void MainWindow::saveWorkspace() const
     s.setValue(QStringLiteral("bpf"), m_bpfEdit->text());
     s.setValue(QStringLiteral("filter"), m_appliedFilter);
     s.setValue(QStringLiteral("autoScroll"), m_autoScrollAct->isChecked());
-    s.setValue(QStringLiteral("streamImpl"), m_streamImplCombo->currentIndex());
     s.endGroup();
 }
 
@@ -474,7 +431,6 @@ void MainWindow::restoreWorkspace()
     if (i >= 0) m_ifaceCombo->setCurrentIndex(i);
     m_bpfEdit->setText(s.value(QStringLiteral("bpf")).toString());
     m_autoScrollAct->setChecked(s.value(QStringLiteral("autoScroll"), true).toBool());
-    m_streamImplCombo->setCurrentIndex(s.value(QStringLiteral("streamImpl"), 0).toInt());
 
     const QString f = s.value(QStringLiteral("filter")).toString();
     if (!f.isEmpty() && m_ctl->applyFilter(f)) {

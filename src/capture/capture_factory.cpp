@@ -3,7 +3,6 @@
 
 #include "backends/pcap_reactor_source.h"
 #include "backends/raw_socket_source.h"
-#include "backends/synthetic_source.h"
 #include "io/reactor.h"
 #if WAREHOUND_WITH_LIBSNIFFER
 #  include "backends/libsniffer_source.h"
@@ -24,8 +23,6 @@ QList<BackendInfo> CaptureBackendFactory::available()
     out.append({QStringLiteral("libsniffer"), QStringLiteral("libsniffer pipeline"),
                 QStringLiteral("Lock-free mapper/shuffler/reducer pipeline (sonne120/libsniffer)")});
 #endif
-    out.append({QStringLiteral("synthetic"), QStringLiteral("Synthetic traffic"),
-                QStringLiteral("Generated frames, no privileges needed")});
     return out;
 }
 
@@ -36,7 +33,6 @@ std::unique_ptr<ICaptureSource> CaptureBackendFactory::create(const QString &id,
 #if WAREHOUND_WITH_LIBSNIFFER
     if (id == u"libsniffer")                                  return std::make_unique<LibsnifferSource>(parent);
 #endif
-    if (id == u"synthetic")                                   return std::make_unique<SyntheticSource>(parent);
     return nullptr;
 }
 

@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(WareHound
     VERSION 2.0.0
-    DESCRIPTION "Qt 6 network packet analyzer with epoll/kqueue capture and a live stream server"
+    DESCRIPTION "Qt 6 network packet analyzer with epoll/kqueue capture"
     LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -19,7 +19,7 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 include(WareHoundWarnings)
 include(WareHoundDependencies)
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network Charts)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Charts)
 qt_standard_project_setup()
 
 if(WAREHOUND_ENABLE_SANITIZERS AND NOT MSVC)
@@ -28,7 +28,6 @@ if(WAREHOUND_ENABLE_SANITIZERS AND NOT MSVC)
 endif()
 
 add_subdirectory(src)
-add_subdirectory(tools)
 
 if(WAREHOUND_BUILD_TESTS)
     enable_testing()

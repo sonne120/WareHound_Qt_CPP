@@ -1,6 +1,0 @@
-if(UNIX)
-    add_executable(wh-stream-client wh_stream_client.cpp)
-    target_include_directories(wh-stream-client PRIVATE ${PROJECT_SOURCE_DIR}/src/core)
-    target_compile_features(wh-stream-client PRIVATE cxx_std_20)
-    warehound_set_warnings(wh-stream-client)
-endif()

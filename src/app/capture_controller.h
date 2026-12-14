@@ -5,7 +5,6 @@
 #include "filter/filter_expr.h"
 #include "model/packet_filter_proxy.h"
 #include "model/packet_table_model.h"
-#include "net/stream_publisher.h"
 #include "stats/traffic_stats.h"
 
 #include <QElapsedTimer>
@@ -21,9 +20,6 @@ class CaptureController : public QObject
 public:
     enum class State { Idle, Capturing };
     Q_ENUM(State)
-
-    enum class StreamImpl { QtThreads, Reactor };
-    Q_ENUM(StreamImpl)
 
     explicit CaptureController(QObject *parent = nullptr);
     ~CaptureController() override;
@@ -49,10 +45,6 @@ public:
 
     bool exportPackets(const QString &path, const QString &exporterId, bool visibleOnly, QString *error) const;
 
-    bool startStreaming(StreamImpl impl, quint16 port, QString *error);
-    void stopStreaming();
-    const net::IStreamPublisher *stream() const { return m_stream.get(); }
-
 signals:
     void stateChanged(wh::CaptureController::State state);
     void backendChanged(const QString &id);
@@ -60,7 +52,6 @@ signals:
     void packetsAppended(int count);
     void statsTick();
     void filterChanged(const QString &text);
-    void streamChanged();
 
 private:
     void onBatch(const QList<Packet> &batch);
@@ -76,7 +67,6 @@ private:
     QElapsedTimer                             m_clock;
     qint64                                    m_lastDurationMs = 0;
     QString                                   m_filterText;
-    std::unique_ptr<net::IStreamPublisher>    m_stream;
 };
 
 }
