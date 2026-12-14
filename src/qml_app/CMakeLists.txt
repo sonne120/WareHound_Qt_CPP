@@ -5,6 +5,7 @@ qt_add_qml_module(WareHoundQml
     VERSION 1.0
     QML_FILES
         qml/Main.qml
+        qml/IconButton.qml
         qml/PacketTable.qml
         qml/DetailsPane.qml
         qml/StatsPane.qml)

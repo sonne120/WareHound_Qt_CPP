@@ -31,6 +31,7 @@ struct StatusLine
 ControlsState controlsFor(const CaptureController &ctl, const QString &interfaceName);
 StatusLine statusFor(const CaptureController &ctl);
 QString backendDisplayName(const CaptureController &ctl);
+QString summaryHtml(const TrafficStats &stats, const capture::CaptureCounters &counters, qint64 elapsedMs);
 
 // Memento of the capture session, stored in QSettings and shared by both front-ends.
 struct SessionMemento

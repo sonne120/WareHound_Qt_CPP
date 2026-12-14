@@ -7,6 +7,8 @@ ColumnLayout {
     id: root
     property int selectedRow: -1
     property bool follow: true
+    property int sortColumn: 0
+    property int sortOrder: Qt.AscendingOrder
     spacing: 0
 
     HorizontalHeaderView {
@@ -15,11 +17,33 @@ ColumnLayout {
         syncView: table
         clip: true
         delegate: Rectangle {
-            implicitHeight: 26
-            color: palette.button
-            border.color: palette.mid
-            Label { anchors.fill: parent; anchors.leftMargin: 6; text: display; verticalAlignment: Text.AlignVCenter; font.bold: true }
-            TapHandler { onTapped: { Capture.packets.sort(column, Qt.AscendingOrder); root.selectedRow = -1 } }
+            required property int column
+            required property var display
+            implicitHeight: 24
+            color: palette.window
+            Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: palette.mid }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: palette.mid }
+            Label {
+                anchors.centerIn: parent
+                text: display
+            }
+            Label {
+                visible: column === root.sortColumn
+                anchors.right: parent.right
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.sortOrder === Qt.AscendingOrder ? "⌃" : "⌄"
+                opacity: 0.7
+            }
+            TapHandler {
+                onTapped: {
+                    root.sortOrder = (root.sortColumn === column && root.sortOrder === Qt.AscendingOrder)
+                                   ? Qt.DescendingOrder : Qt.AscendingOrder
+                    root.sortColumn = column
+                    Capture.packets.sort(column, root.sortOrder)
+                    root.selectedRow = -1
+                }
+            }
         }
     }
 
@@ -30,10 +54,20 @@ ColumnLayout {
         clip: true
         model: Capture.packets
         boundsBehavior: Flickable.StopAtBounds
-        readonly property var widths: [70, 110, 150, 150, 70, 60]
-        columnWidthProvider: (c) => c < widths.length ? widths[c] : Math.max(200, width - 610)
-        rowHeightProvider: () => 22
-        ScrollBar.vertical: ScrollBar { id: vbar }
+        readonly property var widths: [95, 125, 205, 205, 95, 85]
+        readonly property var minimums: [60, 118, 130, 130, 70, 62]
+        // Fixed columns shrink (down to a minimum) so Info keeps about 30% of the width.
+        readonly property real scale: Math.min(1, (width * 0.7) / 810)
+        function fixedWidth(c) { return Math.max(minimums[c], Math.round(widths[c] * scale)) }
+        columnWidthProvider: (c) => {
+            if (c < widths.length) return fixedWidth(c)
+            let used = 0
+            for (let i = 0; i < widths.length; ++i) used += fixedWidth(i)
+            return Math.max(200, width - used - 2)
+        }
+        onWidthChanged: forceLayout()
+        rowHeightProvider: () => 29
+        ScrollBar.vertical: ScrollBar {}
 
         // Auto-scroll only while the user is at the bottom.
         onMovementEnded: root.follow = atYEnd
@@ -43,18 +77,22 @@ ColumnLayout {
 
         delegate: Rectangle {
             required property int row
+            required property int column
             required property var display
             required property var background
-            implicitHeight: 22
-            color: row === root.selectedRow ? palette.highlight : (background !== undefined ? background : palette.base)
+            implicitHeight: 29
+            readonly property bool selected: row === root.selectedRow
+            color: selected ? palette.highlight : (background !== undefined ? background : palette.base)
             Text {
                 anchors.fill: parent
-                anchors.leftMargin: 6
-                anchors.rightMargin: 6
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
                 verticalAlignment: Text.AlignVCenter
+                horizontalAlignment: column === 0 || column === 5 ? Text.AlignRight : Text.AlignLeft
                 elide: Text.ElideRight
+                font.pixelSize: 14
                 text: display !== undefined ? display : ""
-                color: row === root.selectedRow ? palette.highlightedText : palette.text
+                color: parent.selected ? palette.highlightedText : "#1e1e1e"
             }
             TapHandler { onTapped: root.selectedRow = row }
         }

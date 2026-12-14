@@ -48,6 +48,7 @@ class CaptureViewModel : public QObject
     Q_PROPERTY(QString summary READ summary NOTIFY statisticsChanged)
     Q_PROPERTY(QVariantList protocols READ protocols NOTIFY statisticsChanged)
     Q_PROPERTY(QVariantList talkers READ talkers NOTIFY statisticsChanged)
+    Q_PROPERTY(QVariantList ports READ ports NOTIFY statisticsChanged)
     Q_PROPERTY(QVariantList packetsPerSecond READ packetsPerSecond NOTIFY statisticsChanged)
     Q_PROPERTY(QString lastError READ lastError NOTIFY errorOccurred)
 
@@ -89,6 +90,7 @@ public:
     QString summary() const;
     QVariantList protocols() const;
     QVariantList talkers() const;
+    QVariantList ports() const;
     QVariantList packetsPerSecond() const;
     QString lastError() const { return m_lastError; }
 

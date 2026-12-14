@@ -101,15 +101,7 @@ bool CaptureViewModel::canRedo() const { return m_filter.undoStack()->canRedo();
 
 QString CaptureViewModel::summary() const
 {
-    const auto &s = m_ctl->stats();
-    const auto c = m_ctl->counters();
-    const double secs = std::max<qint64>(1, m_ctl->elapsedMs()) / 1000.0;
-    return tr("%1 packets · %2 · %3 pkt/s · %4 talkers · dropped %5")
-        .arg(s.totalPackets())
-        .arg(TrafficStats::formatBytes(s.totalBytes()))
-        .arg(double(s.totalPackets()) / secs, 0, 'f', 1)
-        .arg(s.uniqueTalkers())
-        .arg(c.kernelDropped + c.queueDropped);
+    return summaryHtml(m_ctl->stats(), m_ctl->counters(), m_ctl->elapsedMs());
 }
 
 QVariantList CaptureViewModel::protocols() const
@@ -133,6 +125,16 @@ QVariantList CaptureViewModel::talkers() const
         out.append(QVariantMap{{QStringLiteral("name"), r.key},
                                {QStringLiteral("packets"), qulonglong(r.counter.packets)},
                                {QStringLiteral("share"), double(r.counter.packets) / max}});
+    return out;
+}
+
+QVariantList CaptureViewModel::ports() const
+{
+    QVariantList out;
+    for (const auto &r : m_ctl->stats().topPorts(10))
+        out.append(QVariantMap{{QStringLiteral("name"), r.key},
+                               {QStringLiteral("packets"), qulonglong(r.counter.packets)},
+                               {QStringLiteral("bytes"), TrafficStats::formatBytes(r.counter.bytes)}});
     return out;
 }
 

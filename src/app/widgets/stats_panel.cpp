@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "stats_panel.h"
 
+#include "presentation_state.h"
+
 #include <QBarCategoryAxis>
 #include <QBarSet>
 #include <QChart>
@@ -100,17 +102,7 @@ StatsPanel::StatsPanel(QWidget *parent) : QWidget(parent)
 
 void StatsPanel::render(const TrafficStats &s, const capture::CaptureCounters &c, qint64 elapsedMs)
 {
-    const double secs = elapsedMs / 1000.0;
-    const double pps  = secs > 0 ? s.totalPackets() / secs : 0;
-    const double mbps = secs > 0 ? s.totalBytes() * 8.0 / (secs * 1e6) : 0;
-    m_summary->setText(tr("<b>Packets:</b> %1 &nbsp; <b>Data:</b> %2<br>"
-                          "<b>Duration:</b> %3 s &nbsp; <b>Rate:</b> %4 pkt/s, %5 Mbit/s<br>"
-                          "<b>Talkers:</b> %6 &nbsp; <b>Protocols:</b> %7<br>"
-                          "<b>Dropped:</b> kernel %8, UI queue %9")
-                           .arg(s.totalPackets()).arg(TrafficStats::formatBytes(s.totalBytes()))
-                           .arg(secs, 0, 'f', 1).arg(pps, 0, 'f', 1).arg(mbps, 0, 'f', 3)
-                           .arg(s.uniqueTalkers()).arg(s.protocolCount())
-                           .arg(c.kernelDropped).arg(c.queueDropped));
+    m_summary->setText(summaryHtml(s, c, elapsedMs));
 
     QList<QPointF> pts;
     const auto &h = s.packetsPerSecond();
