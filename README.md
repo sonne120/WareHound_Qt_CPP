@@ -1,5 +1,4 @@
 # WareHound
-
 A network packet analyzer written in **C++20 and Qt 6**. It captures live traffic and decodes it. You can filter it with a small expression language, explore it in a model/view table with statistics charts, and export it.
 
 ![WareHound capturing on en0 with libpcap + kqueue: packet table, details tree and statistics panel](img/img_1.png)
