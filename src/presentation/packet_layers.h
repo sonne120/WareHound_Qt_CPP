@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+
 #pragma once
 
 #include "packet/packet.h"
@@ -9,7 +9,7 @@
 
 namespace wh {
 
-// Protocol layers of one packet as plain data; rendered by the Widgets tree and by QML.
+
 struct PacketLayer
 {
     QString title;

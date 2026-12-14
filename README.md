@@ -2,15 +2,7 @@
 
 A network packet analyzer written in **C++20 and Qt 6**. It captures live traffic and decodes it. You can filter it with a small expression language, explore it in a model/view table with statistics charts, and export it.
 
-The point of the project is to show, in one small codebase:
-
-- the Qt practices worth knowing: model/view, implicit sharing, threads, `QUndoStack`, `QSettings`, QtTest;
-- classic design patterns, in the names used by Ezust's *Introduction to Design Patterns in C++ with Qt*;
-- systems programming without Qt: `epoll`, `kqueue`, `poll`, raw `AF_PACKET` sockets and a non-blocking libpcap behind one reactor.
-
 ![WareHound capturing on en0 with libpcap + kqueue: packet table, details tree and statistics panel](img/img_1.png)
-
----
 
 ## Architecture
 
@@ -54,7 +46,7 @@ One Model, two front-ends. The Qt Widgets app is built with **MVP**, the QML app
 | `warehound_io`           | POSIX only                      | `Reactor` (epoll / kqueue / poll)                            |
 | `warehound_capture`      | core, io, libpcap (libsniffer)  | capture sources, batcher, factory                            |
 | `warehound_presentation` | capture, Qt Gui                 | controller, filter session, memento, MVP presenter, MVVM view-model |
-| `WareHound`              | presentation, Widgets, Charts   | Widgets GUI (MVP view)                                       |
+| `WareHound_app`          | presentation, Widgets, Charts   | Widgets GUI (MVP view)                                       |
 | `WareHoundQml`           | presentation, Quick, Controls 2 | QML GUI (MVVM view)                                          |
 
 ## MVC → MVP → MVVM
@@ -211,23 +203,17 @@ The filter is parsed on every keystroke. An error turns the field red and shows 
 ## Build
 
 ```bash
-# Ubuntu 24.04
-sudo apt install ninja-build qt6-base-dev qt6-charts-dev qt6-declarative-dev libpcap-dev libgl1-mesa-dev \
-     qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-templates qml6-module-qtqml-workerscript
-cmake --preset debug && cmake --build --preset debug && ctest --preset debug
-
-# macOS (Homebrew)
+# macOS
 brew install qt ninja libpcap
-cmake --preset macos && cmake --build --preset macos && ctest --preset macos
+cmake --preset macos && cmake --build --preset macos
+
+# Ubuntu 24.04
+sudo apt install ninja-build libpcap-dev libgl1-mesa-dev qt6-{base,charts,declarative}-dev \
+     qml6-module-qtquick-{controls,layouts,templates} qml6-module-qtqml-workerscript
+cmake --preset debug && cmake --build --preset debug
 ```
 
-| Option                         | Default | Meaning                                                      |
-|--------------------------------|---------|--------------------------------------------------------------|
-| `WAREHOUND_WITH_LIBSNIFFER`    | ON      | fetch libsniffer (pinned) and build the `libsniffer` backend |
-| `WAREHOUND_BUILD_TESTS`        | ON      | QtTest suites                                                |
-| `WAREHOUND_BUILD_QML`          | ON      | QML front-end (skipped if Qt Quick is not installed)         |
-| `WAREHOUND_ENABLE_SANITIZERS`  | OFF     | ASan + UBSan (`--preset asan`)                               |
-| `WAREHOUND_WITH_LIBKQUEUE`     | OFF     | Linux: also build/test the kqueue backend through libkqueue  |
+Tests: `ctest --preset macos` (or `debug`). Options (`-D`): `WAREHOUND_WITH_LIBSNIFFER`, `WAREHOUND_BUILD_TESTS`, `WAREHOUND_BUILD_QML` (all ON), `WAREHOUND_ENABLE_SANITIZERS`, `WAREHOUND_WITH_LIBKQUEUE` (OFF).
 
 ## Run
 
@@ -242,15 +228,3 @@ sudo setcap cap_net_raw,cap_net_admin+eip ./WareHound
 # macOS: pcap needs read access to /dev/bpf* (e.g. Wireshark's ChmodBPF), or run with sudo
 ```
 
-## Layout
-
-```
-cmake/          warnings + dependencies (libpcap, pinned libsniffer)
-src/core/       Qt Core/Gui only: packet, parser, filter, model, stats, export
-src/io/         POSIX reactor (epoll / kqueue / poll)
-src/capture/    capture sources and factory
-src/presentation/  controller, filter session, memento; mvp/ presenter + view; mvvm/ view-model
-src/app/        Qt Widgets GUI (MVP view)
-src/qml_app/    QML GUI (MVVM view)
-tests/          QtTest suites (incl. tst_presenter, tst_view_model)
-```

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+
 #include "presentation_state.h"
 
 #include <QCoreApplication>

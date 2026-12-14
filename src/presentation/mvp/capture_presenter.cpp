@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+
 #include "capture_presenter.h"
 
 #include "capture_view.h"

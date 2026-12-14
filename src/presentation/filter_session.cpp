@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+
 #include "filter_session.h"
 
 #include "capture_controller.h"

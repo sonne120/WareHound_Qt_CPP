@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+
 #pragma once
 
 #include <QObject>
@@ -14,15 +14,14 @@ struct FilterState
 {
     enum class Kind { Empty, Valid, Invalid };
     Kind    kind = Kind::Empty;
-    QString hint;          // short text next to the field
-    QString detail;        // canonical expression or error position
+    QString hint;         
+    QString detail;        
     int     errorPosition = -1;
 
     bool operator==(const FilterState &) const = default;
 };
 
-// Display-filter editing shared by the MVP presenter and the MVVM view-model:
-// validate on every keystroke, apply after a debounce, record applications on an undo stack.
+
 class FilterSession : public QObject
 {
     Q_OBJECT

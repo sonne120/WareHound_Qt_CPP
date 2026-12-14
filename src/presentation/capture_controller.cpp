@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+
 #include "capture_controller.h"
 
 #include "export/exporters.h"

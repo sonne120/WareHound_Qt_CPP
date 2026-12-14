@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+
 #pragma once
 
 #include "capture_controller.h"
@@ -10,10 +10,6 @@ namespace wh {
 
 class ICaptureView;
 
-// MVP presenter: all UI decisions live here, so they are unit-tested with a fake view.
-//
-//   View --intent--> Presenter --commands--> CaptureController (Model façade)
-//   View <--show*--- Presenter <--signals---
 class CapturePresenter : public QObject
 {
     Q_OBJECT
@@ -24,7 +20,7 @@ public:
 
     void onBackendSelected(const QString &id);
     void onInterfaceSelected(const QString &name);
-    void selectInterface(const QString &name);       // programmatic, e.g. --interface
+    void selectInterface(const QString &name);       
     void onBpfEdited(const QString &bpf);
     void onStartRequested();
     void onStopRequested();

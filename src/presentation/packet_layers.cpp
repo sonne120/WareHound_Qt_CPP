@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+
 #include "packet_layers.h"
 
 #include <QCoreApplication>
