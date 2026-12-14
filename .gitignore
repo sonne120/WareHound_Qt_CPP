@@ -1,8 +1,9 @@
 build/
 cmake-build-*/
-_deps/
-CMakeCache.txt
-CMakeFiles/
 *.user
-
+*.user.*
+.qtcreator/
+.vscode/
+.idea/
 .DS_Store
+compile_commands.json

@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [debug, asan]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build qt6-base-dev qt6-charts-dev libpcap-dev libgl1-mesa-dev libkqueue-dev
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }} -DWAREHOUND_WITH_LIBKQUEUE=ON   # kqueue backend tested on Linux too
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+      - name: Test (incl. AF_PACKET + epoll capture on lo, needs root)
+        run: sudo -E ctest --preset ${{ matrix.preset }}
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: brew install qt ninja libpcap
+      - name: Configure
+        run: cmake --preset macos
+      - name: Build
+        run: cmake --build --preset macos
+      - name: Test (kqueue reactor backend)
+        run: ctest --preset macos

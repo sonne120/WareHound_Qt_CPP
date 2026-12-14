@@ -1,35 +1,36 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.21)
 
-project(WireHound VERSION 1.0 LANGUAGES CXX)
+project(WareHound
+    VERSION 2.0.0
+    DESCRIPTION "Qt 6 network packet analyzer with epoll/kqueue capture and a live stream server"
+    LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Platform-specific compiler options
-if(MSVC)
-    add_compile_options(/W4 /EHsc /wd4324)
-    add_compile_definitions(_CRT_SECURE_NO_WARNINGS)
-else()
-    add_compile_options(-Wall -Wextra -pthread -fPIC)
+option(WAREHOUND_WITH_LIBSNIFFER   "Build the sonne120/libsniffer pipeline backend" ON)
+option(WAREHOUND_BUILD_TESTS       "Build the Qt Test suites"                       ON)
+option(WAREHOUND_WITH_LIBKQUEUE "Linux only: also build the kqueue reactor backend via libkqueue (tests)" OFF)
+option(WAREHOUND_ENABLE_SANITIZERS "Build with ASan + UBSan"                         OFF)
+
+list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
+include(WareHoundWarnings)
+include(WareHoundDependencies)
+
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network Charts)
+qt_standard_project_setup()            # AUTOMOC/AUTOUIC/AUTORCC, GNUInstallDirs
+
+if(WAREHOUND_ENABLE_SANITIZERS AND NOT MSVC)
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
 endif()
 
-# Find Qt6 (or fallback to Qt5)
-find_package(Qt6 COMPONENTS Core Widgets QUIET)
-if(NOT Qt6_FOUND)
-    find_package(Qt5 COMPONENTS Core Widgets REQUIRED)
-    set(QT_VERSION_MAJOR 5)
-else()
-    set(QT_VERSION_MAJOR 6)
-endif()
+add_subdirectory(src)
+add_subdirectory(tools)
 
-# Set Qt libraries variable for subdirectories
-if(QT_VERSION_MAJOR EQUAL 6)
-    set(Qt_LIBS Qt6::Core Qt6::Widgets)
-else()
-    set(Qt_LIBS Qt5::Core Qt5::Widgets)
+if(WAREHOUND_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
 endif()
-
-# Add subdirectories
-# lib/ pulls in the libsniffer core (target WareHound.Sniffer) via FetchContent
-add_subdirectory(lib)
-add_subdirectory(app)
