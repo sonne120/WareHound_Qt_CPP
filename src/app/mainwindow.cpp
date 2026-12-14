@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include "mainwindow.h"
 
+#include "capture_presenter.h"
 #include "export/exporters.h"
-#include "filter_command.h"
+#include "model/packet_table_model.h"
 #include "widgets/packet_details_view.h"
 #include "widgets/stats_panel.h"
 
@@ -27,45 +28,126 @@
 #include <QStatusBar>
 #include <QStyle>
 #include <QTableView>
+#include <QTimer>
 #include <QToolBar>
+#include <QUndoStack>
 #include <QVBoxLayout>
 
 namespace wh {
 namespace {
-constexpr int kWorkspaceVersion = 2;
+constexpr int kLayoutVersion = 3;
 }
 
-MainWindow::MainWindow(CaptureController *controller, QWidget *parent)
-    : QMainWindow(parent), m_ctl(controller)
+MainWindow::MainWindow(QAbstractItemModel *packets, QWidget *parent) : QMainWindow(parent)
 {
     setWindowTitle(QStringLiteral("WareHound"));
     resize(1400, 860);
-
     createActions();
     createMenus();
     createToolBar();
-    createCentral();
+    createCentral(packets);
     createStatusBar();
-
-    connect(m_ctl, &CaptureController::stateChanged, this, &MainWindow::onStateChanged);
-    connect(m_ctl, &CaptureController::errorOccurred, this, [this](const QString &msg) {
-        statusBar()->showMessage(msg, 8000);
-        QMessageBox::warning(this, tr("Capture error"), msg);
-    });
-    connect(m_ctl, &CaptureController::statsTick, this, [this] {
-        m_stats->render(m_ctl->stats(), m_ctl->counters(), m_ctl->elapsedMs());
-        refreshStatus();
-    });
-    connect(m_ctl, &CaptureController::packetsAppended, this, &MainWindow::refreshStatus);
-    connect(m_ctl, &CaptureController::backendChanged, this, [this] { reloadInterfaces(); refreshStatus(); });
-
-    reloadBackends();
-    restoreWorkspace();
-    onStateChanged(m_ctl->state());
-    refreshStatus();
+    restoreLayout();
 }
 
 MainWindow::~MainWindow() = default;
+
+void MainWindow::bind(CapturePresenter *presenter)
+{
+    m_presenter = presenter;
+    connect(m_startAct, &QAction::triggered, presenter, &CapturePresenter::onStartRequested);
+    connect(m_stopAct, &QAction::triggered, presenter, &CapturePresenter::onStopRequested);
+    connect(m_clearAct, &QAction::triggered, presenter, &CapturePresenter::onClearRequested);
+    connect(m_backendCombo, &QComboBox::currentIndexChanged, this, [this](int i) {
+        if (i >= 0) m_presenter->onBackendSelected(m_backendCombo->itemData(i).toString());
+    });
+    connect(m_ifaceCombo, &QComboBox::currentIndexChanged, this, [this](int i) {
+        m_presenter->onInterfaceSelected(i >= 0 ? m_ifaceCombo->itemData(i).toString() : QString());
+    });
+    connect(m_bpfEdit, &QLineEdit::textEdited, presenter, &CapturePresenter::onBpfEdited);
+    connect(m_filterEdit, &QLineEdit::textEdited, presenter, &CapturePresenter::onFilterEdited);
+    connect(m_filterEdit, &QLineEdit::returnPressed, presenter, &CapturePresenter::onFilterSubmitted);
+
+    QUndoStack *undo = presenter->undoStack();
+    m_undoAct = undo->createUndoAction(this, tr("&Undo"));
+    m_undoAct->setShortcut(QKeySequence::Undo);
+    m_redoAct = undo->createRedoAction(this, tr("&Redo"));
+    m_redoAct->setShortcut(QKeySequence::Redo);
+    m_editMenu->insertActions(m_editMenu->actions().value(0), {m_undoAct, m_redoAct});
+}
+
+// ---- ICaptureView -------------------------------------------------------------
+
+void MainWindow::showBackends(const QList<capture::BackendInfo> &backends, const QString &current)
+{
+    const QSignalBlocker block(m_backendCombo);
+    m_backendCombo->clear();
+    for (const capture::BackendInfo &b : backends) {
+        m_backendCombo->addItem(b.displayName, b.id);
+        m_backendCombo->setItemData(m_backendCombo->count() - 1, b.description, Qt::ToolTipRole);
+    }
+    m_backendCombo->setCurrentIndex(m_backendCombo->findData(current));
+}
+
+void MainWindow::showInterfaces(const QList<capture::InterfaceInfo> &interfaces, const QString &current)
+{
+    const QSignalBlocker block(m_ifaceCombo);
+    m_ifaceCombo->clear();
+    for (const capture::InterfaceInfo &i : interfaces) m_ifaceCombo->addItem(i.description, i.name);
+    if (interfaces.isEmpty()) m_ifaceCombo->addItem(tr("No interfaces (try sudo)"));
+    m_ifaceCombo->setCurrentIndex(std::max(0, m_ifaceCombo->findData(current)));
+}
+
+void MainWindow::showBpf(const QString &bpf) { m_bpfEdit->setText(bpf); }
+
+void MainWindow::showControls(const ControlsState &s)
+{
+    m_startAct->setEnabled(s.canStart);
+    m_stopAct->setEnabled(s.canStop);
+    m_backendCombo->setEnabled(s.configEditable);
+    m_ifaceCombo->setEnabled(s.configEditable);
+    m_bpfEdit->setEnabled(s.configEditable);
+    setWindowTitle(s.caption);
+}
+
+void MainWindow::showFilterText(const QString &text)
+{
+    if (m_filterEdit->text() != text) m_filterEdit->setText(text);   // setText does not emit textEdited
+}
+
+void MainWindow::showFilterState(const FilterState &s)
+{
+    m_filterEdit->setProperty("invalid", s.kind == FilterState::Kind::Invalid);
+    m_filterEdit->style()->unpolish(m_filterEdit);          // re-evaluate the [invalid="true"] rule
+    m_filterEdit->style()->polish(m_filterEdit);
+    m_filterHint->setText(s.hint);
+    m_filterHint->setToolTip(s.detail);
+}
+
+void MainWindow::showStatus(const StatusLine &s)
+{
+    m_statusCaptured->setText(s.captured);
+    m_statusShown->setText(s.shown);
+    m_statusDropped->setText(s.dropped);
+    m_statusBackend->setText(s.backend);
+}
+
+void MainWindow::showStatistics(const TrafficStats &stats, const capture::CaptureCounters &counters, qint64 elapsedMs)
+{
+    m_stats->render(stats, counters, elapsedMs);
+}
+
+void MainWindow::showMessage(const QString &text) { statusBar()->showMessage(text, 5000); }
+
+void MainWindow::showError(const QString &title, const QString &text)
+{
+    statusBar()->showMessage(text, 8000);
+    QMessageBox::warning(this, title, text);
+}
+
+void MainWindow::clearPacketDetails() { m_details->clearView(); }
+
+// ---- construction ---------------------------------------------------------------
 
 void MainWindow::createActions()
 {
@@ -73,15 +155,12 @@ void MainWindow::createActions()
     m_startAct = new QAction(st->standardIcon(QStyle::SP_MediaPlay), tr("&Start capture"), this);
     m_startAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_E));
     m_startAct->setStatusTip(tr("Start capturing on the selected interface"));
-    connect(m_startAct, &QAction::triggered, this, &MainWindow::startCaptureNow);
 
     m_stopAct = new QAction(st->standardIcon(QStyle::SP_MediaStop), tr("S&top capture"), this);
     m_stopAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Period));
-    connect(m_stopAct, &QAction::triggered, m_ctl, &CaptureController::stop);
 
     m_clearAct = new QAction(st->standardIcon(QStyle::SP_DialogResetButton), tr("&Clear packets"), this);
     m_clearAct->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_K));
-    connect(m_clearAct, &QAction::triggered, this, [this] { m_ctl->clear(); m_details->clearView(); refreshStatus(); });
 
     m_exportAct = new QAction(st->standardIcon(QStyle::SP_DialogSaveButton), tr("&Export…"), this);
     m_exportAct->setShortcut(QKeySequence::SaveAs);
@@ -90,11 +169,6 @@ void MainWindow::createActions()
     m_autoScrollAct = new QAction(tr("&Auto-scroll"), this);
     m_autoScrollAct->setCheckable(true);
     m_autoScrollAct->setChecked(true);
-
-    m_undoAct = m_undo.createUndoAction(this, tr("&Undo"));
-    m_undoAct->setShortcut(QKeySequence::Undo);
-    m_redoAct = m_undo.createRedoAction(this, tr("&Redo"));
-    m_redoAct->setShortcut(QKeySequence::Redo);
 
     m_focusFilterAct = new QAction(tr("&Display filter"), this);
     m_focusFilterAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Slash));
@@ -109,11 +183,9 @@ void MainWindow::createMenus()
     file->addAction(style()->standardIcon(QStyle::SP_DialogCloseButton), tr("&Quit"), QKeySequence::Quit,
                     this, &QWidget::close);
 
-    QMenu *edit = menuBar()->addMenu(tr("&Edit"));
-    edit->addAction(m_undoAct);
-    edit->addAction(m_redoAct);
-    edit->addSeparator();
-    edit->addAction(m_focusFilterAct);
+    m_editMenu = menuBar()->addMenu(tr("&Edit"));
+    m_editMenu->addSeparator();
+    m_editMenu->addAction(m_focusFilterAct);
 
     QMenu *cap = menuBar()->addMenu(tr("&Capture"));
     cap->addActions({m_startAct, m_stopAct, m_clearAct});
@@ -139,9 +211,6 @@ void MainWindow::createToolBar()
     m_backendCombo = new QComboBox;
     m_backendCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     tb->addWidget(m_backendCombo);
-    connect(m_backendCombo, &QComboBox::currentIndexChanged, this, [this](int i) {
-        if (i >= 0) m_ctl->setBackend(m_backendCombo->itemData(i).toString());
-    });
 
     tb->addWidget(new QLabel(tr("  Interface ")));
     m_ifaceCombo = new QComboBox;
@@ -160,7 +229,7 @@ void MainWindow::createToolBar()
     tb->addActions({m_startAct, m_stopAct, m_clearAct});
 }
 
-void MainWindow::createCentral()
+void MainWindow::createCentral(QAbstractItemModel *packets)
 {
     auto *central = new QWidget;
     auto *layout = new QVBoxLayout(central);
@@ -178,14 +247,8 @@ void MainWindow::createCentral()
     row->addWidget(m_filterHint);
     layout->addLayout(row);
 
-    m_filterDebounce.setSingleShot(true);
-    m_filterDebounce.setInterval(250);
-    connect(m_filterEdit, &QLineEdit::textChanged, this, &MainWindow::onFilterEdited);
-    connect(m_filterEdit, &QLineEdit::returnPressed, this, &MainWindow::applyFilterNow);
-    connect(&m_filterDebounce, &QTimer::timeout, this, &MainWindow::applyFilterNow);
-
     m_table = new QTableView;
-    m_table->setModel(m_ctl->proxy());
+    m_table->setModel(packets);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
     m_table->setSortingEnabled(true);
@@ -202,7 +265,7 @@ void MainWindow::createCentral()
     m_table->setColumnWidth(PacketTableModel::Length, 70);
     connect(m_table->selectionModel(), &QItemSelectionModel::currentRowChanged, this, &MainWindow::onCurrentRowChanged);
     connect(m_table, &QTableView::doubleClicked, this, &MainWindow::openPacketDialog);
-    connect(m_ctl->proxy(), &QAbstractItemModel::rowsInserted, this, &MainWindow::onRowsInserted);
+    connect(packets, &QAbstractItemModel::rowsInserted, this, &MainWindow::onRowsInserted);
 
     m_details = new PacketDetailsView;
 
@@ -233,99 +296,7 @@ void MainWindow::createStatusBar()
         statusBar()->addPermanentWidget(l);
 }
 
-void MainWindow::reloadBackends()
-{
-    const QSignalBlocker block(m_backendCombo);
-    m_backendCombo->clear();
-    for (const capture::BackendInfo &b : m_ctl->backends()) {
-        m_backendCombo->addItem(b.displayName, b.id);
-        m_backendCombo->setItemData(m_backendCombo->count() - 1, b.description, Qt::ToolTipRole);
-    }
-    m_backendCombo->setCurrentIndex(m_backendCombo->findData(m_ctl->backendId()));
-    reloadInterfaces();
-}
-
-void MainWindow::reloadInterfaces()
-{
-    const QString previous = m_ifaceCombo->currentData().toString();
-    m_ifaceCombo->clear();
-    for (const capture::InterfaceInfo &i : m_ctl->interfaces()) m_ifaceCombo->addItem(i.description, i.name);
-    const int idx = m_ifaceCombo->findData(previous);
-    if (idx >= 0) m_ifaceCombo->setCurrentIndex(idx);
-    m_startAct->setEnabled(m_ifaceCombo->count() > 0 && m_ctl->state() == CaptureController::State::Idle);
-    if (m_ifaceCombo->count() == 0) m_ifaceCombo->addItem(tr("No interfaces (try sudo)"));
-}
-
-void MainWindow::startCaptureNow()
-{
-    capture::CaptureOptions o;
-    o.interfaceName = m_ifaceCombo->currentData().toString();
-    o.bpfFilter     = m_bpfEdit->text().trimmed();
-    if (o.interfaceName.isEmpty()) {
-        QMessageBox::information(this, tr("No interface"), tr("Select a capture interface first."));
-        return;
-    }
-    if (m_ctl->start(o)) statusBar()->showMessage(tr("Capturing on %1").arg(o.interfaceName), 4000);
-}
-
-void MainWindow::selectInterface(const QString &name)
-{
-    const int i = m_ifaceCombo->findData(name);
-    if (i >= 0) m_ifaceCombo->setCurrentIndex(i);
-    else statusBar()->showMessage(tr("Interface %1 not found").arg(name), 6000);
-}
-
-void MainWindow::onStateChanged(CaptureController::State s)
-{
-    const bool capturing = s == CaptureController::State::Capturing;
-    m_startAct->setEnabled(!capturing && m_ifaceCombo->currentData().isValid());
-    m_stopAct->setEnabled(capturing);
-    m_backendCombo->setEnabled(!capturing);
-    m_ifaceCombo->setEnabled(!capturing);
-    m_bpfEdit->setEnabled(!capturing);
-    setWindowTitle(capturing ? tr("WareHound — capturing on %1").arg(m_ifaceCombo->currentData().toString())
-                             : QStringLiteral("WareHound"));
-    refreshStatus();
-}
-
-void MainWindow::onFilterEdited()
-{
-    if (m_settingFilter) return;
-    const filter::ParseResult r = m_ctl->validateFilter(m_filterEdit->text());
-    m_filterEdit->setProperty("invalid", !r);
-    m_filterEdit->style()->unpolish(m_filterEdit);
-    m_filterEdit->style()->polish(m_filterEdit);
-    if (!r) {
-        m_filterHint->setText(tr("⚠ %1").arg(r.error->message));
-        m_filterHint->setToolTip(tr("at character %1").arg(r.error->position + 1));
-        m_filterDebounce.stop();
-        return;
-    }
-    m_filterHint->setText(r.expression->isEmpty() ? QString() : tr("✓ valid"));
-    m_filterHint->setToolTip(r.expression->toString());
-    m_filterDebounce.start();
-}
-
-void MainWindow::applyFilterNow()
-{
-    m_filterDebounce.stop();
-    const QString text = m_filterEdit->text().trimmed();
-    if (text == m_appliedFilter || !m_ctl->validateFilter(text)) return;
-    m_undo.push(new SetFilterCommand(m_appliedFilter, text, [this](const QString &t) {
-        m_appliedFilter = t;
-        m_ctl->applyFilter(t);
-        setFilterTextSilently(t);
-        refreshStatus();
-    }));
-}
-
-void MainWindow::setFilterTextSilently(const QString &text)
-{
-    if (m_filterEdit->text().trimmed() == text) return;
-    m_settingFilter = true;
-    m_filterEdit->setText(text);
-    m_settingFilter = false;
-}
+// ---- pure view behaviour --------------------------------------------------------
 
 void MainWindow::onRowsInserted()
 {
@@ -368,24 +339,10 @@ void MainWindow::exportPackets()
                                                       dir + QStringLiteral("/warehound-capture"),
                                                       reg.fileDialogFilter(), &selected);
     if (path.isEmpty()) return;
-
-    const bool visibleOnly = !m_appliedFilter.isEmpty()
+    const bool visibleOnly = m_presenter->hasActiveFilter()
         && QMessageBox::question(this, tr("Export"), tr("Export only the packets matching the current filter?"))
                == QMessageBox::Yes;
-    QString error;
-    if (!m_ctl->exportPackets(path, reg.idForFilter(selected), visibleOnly, &error))
-        QMessageBox::critical(this, tr("Export failed"), error);
-    else
-        statusBar()->showMessage(tr("Exported to %1").arg(path), 5000);
-}
-
-void MainWindow::refreshStatus()
-{
-    const auto c = m_ctl->counters();
-    m_statusCaptured->setText(tr("Captured: %1").arg(c.received));
-    m_statusShown->setText(tr("Shown: %1 / %2").arg(m_ctl->proxy()->rowCount()).arg(m_ctl->model()->rowCount()));
-    m_statusDropped->setText(tr("Dropped: %1").arg(c.kernelDropped + c.queueDropped));
-    m_statusBackend->setText(m_backendCombo->currentText());
+    m_presenter->onExportRequested(path, reg.idForFilter(selected), visibleOnly);
 }
 
 void MainWindow::showAbout()
@@ -397,53 +354,34 @@ void MainWindow::showAbout()
             .arg(QApplication::applicationVersion(), QString::fromLatin1(qVersion())));
 }
 
-void MainWindow::saveWorkspace() const
+void MainWindow::saveLayout() const
 {
     QSettings s;
-    s.beginGroup(QStringLiteral("workspace"));
-    s.setValue(QStringLiteral("version"), kWorkspaceVersion);
+    s.beginGroup(QStringLiteral("layout"));
+    s.setValue(QStringLiteral("version"), kLayoutVersion);
     s.setValue(QStringLiteral("geometry"), saveGeometry());
-    s.setValue(QStringLiteral("state"), saveState(kWorkspaceVersion));
+    s.setValue(QStringLiteral("state"), saveState(kLayoutVersion));
     s.setValue(QStringLiteral("splitter"), m_splitter->saveState());
     s.setValue(QStringLiteral("columns"), m_table->horizontalHeader()->saveState());
-    s.setValue(QStringLiteral("backend"), m_ctl->backendId());
-    s.setValue(QStringLiteral("interface"), m_ifaceCombo->currentData());
-    s.setValue(QStringLiteral("bpf"), m_bpfEdit->text());
-    s.setValue(QStringLiteral("filter"), m_appliedFilter);
     s.setValue(QStringLiteral("autoScroll"), m_autoScrollAct->isChecked());
-    s.endGroup();
 }
 
-void MainWindow::restoreWorkspace()
+void MainWindow::restoreLayout()
 {
     QSettings s;
-    s.beginGroup(QStringLiteral("workspace"));
-    if (s.value(QStringLiteral("version")).toInt() != kWorkspaceVersion) return;
-
+    s.beginGroup(QStringLiteral("layout"));
+    if (s.value(QStringLiteral("version")).toInt() != kLayoutVersion) return;
     restoreGeometry(s.value(QStringLiteral("geometry")).toByteArray());
-    restoreState(s.value(QStringLiteral("state")).toByteArray(), kWorkspaceVersion);
+    restoreState(s.value(QStringLiteral("state")).toByteArray(), kLayoutVersion);
     m_splitter->restoreState(s.value(QStringLiteral("splitter")).toByteArray());
     m_table->horizontalHeader()->restoreState(s.value(QStringLiteral("columns")).toByteArray());
-
-    const int b = m_backendCombo->findData(s.value(QStringLiteral("backend")));
-    if (b >= 0) m_backendCombo->setCurrentIndex(b);
-    const int i = m_ifaceCombo->findData(s.value(QStringLiteral("interface")));
-    if (i >= 0) m_ifaceCombo->setCurrentIndex(i);
-    m_bpfEdit->setText(s.value(QStringLiteral("bpf")).toString());
     m_autoScrollAct->setChecked(s.value(QStringLiteral("autoScroll"), true).toBool());
-
-    const QString f = s.value(QStringLiteral("filter")).toString();
-    if (!f.isEmpty() && m_ctl->applyFilter(f)) {
-        m_appliedFilter = f;
-        setFilterTextSilently(f);
-    }
-    s.endGroup();
 }
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
-    m_ctl->stop();
-    saveWorkspace();
+    if (m_presenter) m_presenter->onClosing();
+    saveLayout();
     event->accept();
 }
 

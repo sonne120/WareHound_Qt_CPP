@@ -97,6 +97,8 @@ QHash<int, QByteArray> PacketTableModel::roleNames() const
 {
     auto r = QAbstractTableModel::roleNames();
     r.insert(PacketRole, "packet");
+    r.insert(Qt::BackgroundRole, "background");
+    r.insert(Qt::ForegroundRole, "foreground");
     return r;
 }
 

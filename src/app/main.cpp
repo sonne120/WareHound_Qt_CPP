@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "capture_controller.h"
+#include "capture_presenter.h"
 #include "mainwindow.h"
 
 #include <QApplication>
@@ -32,16 +33,19 @@ int main(int argc, char *argv[])
 
     app.setStyleSheet(u"QLineEdit[invalid=\"true\"] { border: 1px solid #d33; border-radius: 3px; }"_s);
 
+    // Composition root: Model façade, Passive View and Presenter meet only here.
     wh::CaptureController controller;
-    if (cli.isSet(backendOpt) && !controller.setBackend(cli.value(backendOpt)))
-        qWarning("Unknown backend %s", qPrintable(cli.value(backendOpt)));
+    wh::MainWindow window(controller.proxy());
+    wh::CapturePresenter presenter(&window, &controller);
+    window.bind(&presenter);
+    presenter.attach();
 
-    wh::MainWindow window(&controller);
-    if (cli.isSet(ifaceOpt)) window.selectInterface(cli.value(ifaceOpt));
+    if (cli.isSet(backendOpt)) presenter.onBackendSelected(cli.value(backendOpt));
+    if (cli.isSet(ifaceOpt)) presenter.selectInterface(cli.value(ifaceOpt));
     window.show();
 
     if (cli.isSet(startOpt))
-        QTimer::singleShot(0, &window, &wh::MainWindow::startCaptureNow);
+        QTimer::singleShot(0, &presenter, &wh::CapturePresenter::onStartRequested);
 
     return app.exec();
 }

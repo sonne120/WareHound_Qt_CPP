@@ -1,13 +1,11 @@
 qt_add_executable(WareHound MACOSX_BUNDLE
     main.cpp
-    capture_controller.h            capture_controller.cpp
-    filter_command.h
     mainwindow.h                    mainwindow.cpp
     widgets/stats_panel.h           widgets/stats_panel.cpp
     widgets/packet_details_view.h   widgets/packet_details_view.cpp)
 
 target_include_directories(WareHound PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(WareHound PRIVATE warehound_capture Qt6::Widgets Qt6::Charts)
+target_link_libraries(WareHound PRIVATE warehound_presentation Qt6::Widgets Qt6::Charts)
 target_compile_definitions(WareHound PRIVATE WAREHOUND_VERSION="${PROJECT_VERSION}")
 warehound_set_warnings(WareHound)
 

@@ -14,48 +14,99 @@ The point of the project is to show, in one small codebase:
 
 ## Architecture
 
+One Model, two front-ends. The Qt Widgets app is built with **MVP**, the QML app with **MVVM**, and both sit on the same Model façade and the same shared presentation logic.
+
 ```
-┌──────────────────────────────── src/app  (Qt Widgets) ─────────────────────────────────┐
-│                                                                                        │
-│   ┌──────────────────────────────┐        ┌─────────────────────────────────────────┐  │
-│   │ MainWindow            (View) │        │ StatsPanel        PacketDetailsView     │  │
-│   │  QAction menus + toolbar     │        │  QtCharts:        layer tree +          │  │
-│   │  QUndoStack  (filter undo)   │        │  pps, donut,      hex dump              │  │
-│   │  QSettings   (workspace)     │        │  talkers, ports                         │  │
-│   └──────────────┬───────────────┘        └─────────────────────────────────────────┘  │
-│                  │ signals / slots                                                     │
-│   ┌──────────────▼───────────────────────────────────────────────────────────────┐     │
-│   │ CaptureController        Façade + MVC controller, composition root           │     │
-│   │  setBackend · start · stop · applyFilter · exportPackets · statsTick (1 Hz)  │     │
-│   └──────┬──────────────────────────────────┬─────────────────────────┬──────────┘     │
-└──────────┼──────────────────────────────────┼─────────────────────────┼────────────────┘
-           │ creates                          │ owns                    │ owns
-┌──────────▼──────────── src/capture ─┐  ┌────▼──────────── src/core ───▼──────────────────┐
-│ CaptureBackendFactory               │  │ PacketTableModel ──▶ PacketFilterProxy ──▶ View │
-│   (Abstract Factory)                │  │   bounded ring, 200k rows, evicts oldest        │
-│ ICaptureSource                      │  │ filter::Expression   AST + Visitor              │
-│  ├─ ReactorCaptureSource            │  │ TrafficStats         pps / protocols / talkers  │
-│  │   (Template Method)              │  │ ExporterRegistry     CSV · text · JSONL         │
-│  │   ├─ RawSocketSource             │  │                       → QSaveFile               │
-│  │   │   AF_PACKET + epoll  (Linux) │  │ Packet (QSharedData) · FrameParser · hexDump    │
-│  │   └─ PcapReactorSource           │  └─────────────────────────────────────────────────┘
-│  │       libpcap + epoll / kqueue   │
-│  └─ LibsnifferSource   (Adapter)    │  ┌──────────────────── src/io ─────────────────────┐
-│ PacketBatcher   50 ms → QList       │  │ io::Reactor       pure POSIX, no Qt             │
-└──────────────────┬──────────────────┘  │  Strategy: EpollBackend   (Linux)               │
-                   └─────── uses ───────▶│            KqueueBackend  (macOS / BSD)         │
-                                         │            PollBackend    (fallback)            │
-                                         └─────────────────────────────────────────────────┘
+┌───────────── src/app  (Qt Widgets) ──────────────┐   ┌──────────── src/qml_app  (Qt Quick) ────────────┐
+│ MainWindow : ICaptureView     Passive View (MVP) │   │ Main.qml · PacketTable · DetailsPane · StatsPane│
+│  QAction menus/toolbar, QTableView, QtCharts     │   │  bindings to Capture.*         View (MVVM)      │
+│  StatsPanel · PacketDetailsView                  │   │  ComboBox · TextField · TableView · Canvas      │
+└──────────▲────────────────────┬──────────────────┘   └──────────▲────────────────────┬─────────────────┘
+           │ show*()            │ on*() intents                   │ NOTIFY             │ WRITE / invoke
+┌──────────┴────────────────────▼──────────────────┐   ┌──────────┴────────────────────▼─────────────────┐
+│ CapturePresenter                     (MVP)       │   │ CaptureViewModel  Q_PROPERTY + Q_INVOKABLE      │
+│  every UI decision; unit-tested with a FakeView  │   │  (MVVM); unit-tested through QMetaObject        │
+└───────────────────────┬──────────────────────────┘   └───────────────────────┬─────────────────────────┘
+                        │                                                      │
+┌───────────────────────▼──────────── src/presentation (shared) ───────────────▼─────────────────────────┐
+│ FilterSession   validate per keystroke · 250 ms debounce · QUndoStack of SetFilterCommand  (Command)   │
+│ ControlsState · StatusLine   what is enabled, what the status bar says                                 │
+│ SessionMemento  backend · interface · BPF · filter in QSettings, shared by both apps     (Memento)     │
+│ describePacket  layer tree as plain data (Widgets QTreeWidget, QML ListView)             (Composite)   │
+│ CaptureController   Model façade: capture, models, stats, export; injectable factory    (Façade)       │
+└──────────┬───────────────────────────────────┬──────────────────────────────────┬──────────────────────┘
+           │ creates                           │ owns                             │ owns
+┌──────────▼─ src/capture ────────────┐  ┌───────▼────────────────── src/core ──────▼────────────────────┐
+│ CaptureBackendFactory  (Abstract    │  │ PacketTableModel ─▶ FilterProxy ─▶ QTableView / TableView     │
+│   Factory) → ICaptureSource         │  │ filter::Expression   AST + Visitor        (Interpreter)       │
+│  ├─ LibsnifferSource    (Adapter)   │  │ TrafficStats · ExporterRegistry → QSaveFile  (Serializer)     │
+│  └─ ReactorCaptureSource (Template  │  │ Packet (QSharedData, Flyweight) · FrameParser · hexDump       │
+│       Method)                       │  └───────────────────────────────────────────────────────────────┘
+│       ├─ RawSocketSource   AF_PACKET│  ┌─────────────────────────── src/io ────────────────────────────┐
+│       └─ PcapReactorSource libpcap  │─▶│ io::Reactor   Strategy: epoll · kqueue · poll  (no Qt)        │
+│ PacketBatcher   50 ms → QList       │  └───────────────────────────────────────────────────────────────┘
+└─────────────────────────────────────┘
 ```
 
-Libraries:
+| Target                   | Depends on                      | Contents                                                     |
+|--------------------------|---------------------------------|--------------------------------------------------------------|
+| `warehound_core`         | Qt Core, Gui                    | packet, parser, filter DSL, model/proxy, stats, export       |
+| `warehound_io`           | POSIX only                      | `Reactor` (epoll / kqueue / poll)                            |
+| `warehound_capture`      | core, io, libpcap (libsniffer)  | capture sources, batcher, factory                            |
+| `warehound_presentation` | capture, Qt Gui                 | controller, filter session, memento, MVP presenter, MVVM view-model |
+| `WareHound`              | presentation, Widgets, Charts   | Widgets GUI (MVP view)                                       |
+| `WareHoundQml`           | presentation, Quick, Controls 2 | QML GUI (MVVM view)                                          |
 
-| Target              | Depends on                     | Contents                                             |
-|---------------------|--------------------------------|------------------------------------------------------|
-| `warehound_core`    | Qt Core, Gui                   | packet, parser, filter DSL, model/proxy, stats, export |
-| `warehound_io`      | POSIX only                     | `Reactor` (epoll / kqueue / poll)                    |
-| `warehound_capture` | core, io, libpcap (libsniffer) | capture sources, batcher, factory                    |
-| `WareHound`         | capture, Qt Widgets, Charts    | GUI                                                  |
+## MVC → MVP → MVVM
+
+The same screen, three ways to split it. WareHound keeps Qt's Model/View for the packet table in all three, and differs in who owns the *UI logic*: what is enabled, what the filter field shows, what the status bar says.
+
+```
+ MVC (Qt Model/View)                 MVP (Passive View)                  MVVM
+ ───────────────────                 ──────────────────                  ────
+ ┌──────────┐ edits ┌────────────┐   ┌──────────┐ on*()  ┌───────────┐   ┌──────────┐ binds  ┌───────────┐
+ │   View   │──────▶│ Controller │   │MainWindow│───────▶│ Presenter │   │   QML    │───────▶│ ViewModel │
+ │ (widget) │       └─────┬──────┘   │  IView   │◀───────│           │   │   View   │◀───────│ Q_PROPERTY│
+ └────▲─────┘             │          └──────────┘ show*()└─────┬─────┘   └──────────┘ NOTIFY └─────┬─────┘
+      │ dataChanged ┌─────▼──────┐                             │                                   │
+      └─────────────│   Model    │                       ┌─────▼─────┐                       ┌─────▼─────┐
+                    └────────────┘                       │   Model   │                       │   Model   │
+                                                         └───────────┘                       └───────────┘
+ logic: inside the widget            logic: CapturePresenter             logic: CaptureViewModel
+ test:  needs a running GUI          test:  with a FakeView              test:  via QObject::property()
+```
+
+**MVP (Widgets).** `MainWindow` implements `ICaptureView` (`showControls`, `showFilterState`, `showStatus`, …) and forwards intents (`onStartRequested`, `onFilterEdited`, …). Nothing in it decides anything. `tst_presenter` drives `CapturePresenter` with a recording `FakeView` and a fake capture source:
+
+```
+ FakeView ◀── show*() ── CapturePresenter ── start(options) ──▶ CaptureController ──▶ FakeSource
+                                ▲                                                     deliver(3 tcp, 2 udp)
+ test: onFilterEdited("(tcp") ──┘  → expect FilterState::Invalid at char 4, nothing applied
+       onFilterEdited("dns"),  wait 250 ms → expect "Shown: 2 / 5", undo → "Shown: 5 / 5"
+```
+
+**MVVM (QML).** `CaptureViewModel` exposes `Q_PROPERTY`s with `NOTIFY` signals (Ezust: *QMetaObject, properties and reflection*) and `Q_INVOKABLE` commands. QML binds `text: Capture.filterText`, `enabled: Capture.canStart`, `model: Capture.packets` and never sees C++ types beyond those. `tst_view_model` checks the contract through `property()`/`setProperty()` and `QSignalSpy`, which is exactly what the QML engine uses.
+
+Both front-ends save and restore the same `SessionMemento`, so a filter set in one app is there when you open the other.
+
+### Patterns (Ezust, *Introduction to Design Patterns in C++ with Qt*)
+
+| Pattern                  | Where                                                         |
+|--------------------------|---------------------------------------------------------------|
+| Model/View (MVC)         | `PacketTableModel` + `PacketFilterProxy` + `QTableView` / QML `TableView` |
+| Observer                 | signals/slots between every layer; `NOTIFY` for QML bindings  |
+| Façade                   | `CaptureController`                                           |
+| Command                  | `SetFilterCommand` on `QUndoStack` (`mergeWith`), `QAction`   |
+| Memento                  | `SessionMemento` and the Widgets layout, in `QSettings`       |
+| Abstract Factory         | `CaptureBackendFactory` → `ICaptureSource`                    |
+| Factory Method           | `ExporterRegistry`                                            |
+| Composite                | `PacketLayer` tree, the `filter::Node` AST                    |
+| Visitor / Interpreter    | `std::visit` over the filter AST                              |
+| Serializer               | CSV / text / JSON Lines exporters                             |
+| Reflection (QMetaObject) | `Q_PROPERTY` / `Q_INVOKABLE` / `Q_ENUM` of the view-model     |
+| Flyweight                | `Packet` as `QSharedDataPointer`                              |
+| Template Method, Strategy, Adapter | capture sources, reactor backends, libsniffer       |
+| Dependency Injection     | `CaptureController(lister, factory)` for fake sources in tests |
 
 ## Threads
 
@@ -161,7 +212,8 @@ The filter is parsed on every keystroke. An error turns the field red and shows 
 
 ```bash
 # Ubuntu 24.04
-sudo apt install ninja-build qt6-base-dev qt6-charts-dev libpcap-dev libgl1-mesa-dev
+sudo apt install ninja-build qt6-base-dev qt6-charts-dev qt6-declarative-dev libpcap-dev libgl1-mesa-dev \
+     qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-templates qml6-module-qtqml-workerscript
 cmake --preset debug && cmake --build --preset debug && ctest --preset debug
 
 # macOS (Homebrew)
@@ -173,6 +225,7 @@ cmake --preset macos && cmake --build --preset macos && ctest --preset macos
 |--------------------------------|---------|--------------------------------------------------------------|
 | `WAREHOUND_WITH_LIBSNIFFER`    | ON      | fetch libsniffer (pinned) and build the `libsniffer` backend |
 | `WAREHOUND_BUILD_TESTS`        | ON      | QtTest suites                                                |
+| `WAREHOUND_BUILD_QML`          | ON      | QML front-end (skipped if Qt Quick is not installed)         |
 | `WAREHOUND_ENABLE_SANITIZERS`  | OFF     | ASan + UBSan (`--preset asan`)                               |
 | `WAREHOUND_WITH_LIBKQUEUE`     | OFF     | Linux: also build/test the kqueue backend through libkqueue  |
 
@@ -182,6 +235,7 @@ cmake --preset macos && cmake --build --preset macos && ctest --preset macos
 ./WareHound                                                   # GUI, last workspace restored
 sudo ./WareHound --backend pcap --interface en0 --start       # macOS
 sudo ./WareHound --backend rawsocket --interface eth0 --start # Linux
+sudo ./WareHoundQml --start                                   # QML front-end, same session
 
 # Linux, without sudo:
 sudo setcap cap_net_raw,cap_net_admin+eip ./WareHound
@@ -195,6 +249,8 @@ cmake/          warnings + dependencies (libpcap, pinned libsniffer)
 src/core/       Qt Core/Gui only: packet, parser, filter, model, stats, export
 src/io/         POSIX reactor (epoll / kqueue / poll)
 src/capture/    capture sources and factory
-src/app/        Qt Widgets GUI
-tests/          QtTest suites
+src/presentation/  controller, filter session, memento; mvp/ presenter + view; mvvm/ view-model
+src/app/        Qt Widgets GUI (MVP view)
+src/qml_app/    QML GUI (MVVM view)
+tests/          QtTest suites (incl. tst_presenter, tst_view_model)
 ```

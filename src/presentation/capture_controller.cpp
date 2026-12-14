@@ -11,7 +11,14 @@ Q_LOGGING_CATEGORY(lcApp, "warehound.app")
 namespace wh {
 
 CaptureController::CaptureController(QObject *parent)
-    : QObject(parent), m_model(new PacketTableModel(this)), m_proxy(new PacketFilterProxy(this))
+    : CaptureController(&capture::CaptureBackendFactory::available,
+                        [](const QString &id) { return capture::CaptureBackendFactory::create(id); }, parent)
+{
+}
+
+CaptureController::CaptureController(BackendLister lister, SourceFactory factory, QObject *parent)
+    : QObject(parent), m_lister(std::move(lister)), m_factory(std::move(factory)),
+      m_model(new PacketTableModel(this)), m_proxy(new PacketFilterProxy(this))
 {
     m_proxy->setSourceModel(m_model);
     m_tick.setInterval(1000);
@@ -19,7 +26,7 @@ CaptureController::CaptureController(QObject *parent)
         m_stats.sampleRate();
         emit statsTick();
     });
-    setBackend(capture::CaptureBackendFactory::defaultBackend());
+    if (const auto all = m_lister(); !all.isEmpty()) setBackend(all.front().id);
 }
 
 CaptureController::~CaptureController()
@@ -32,7 +39,7 @@ bool CaptureController::setBackend(const QString &id)
     if (m_state == State::Capturing) return false;
     if (id == m_backendId && m_source) return true;
 
-    auto source = capture::CaptureBackendFactory::create(id);
+    auto source = m_factory(id);
     if (!source) {
         qCWarning(lcApp) << "unknown capture backend" << id;
         return false;

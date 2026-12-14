@@ -17,7 +17,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build qt6-base-dev qt6-charts-dev libpcap-dev libgl1-mesa-dev libkqueue-dev
+          sudo apt-get install -y ninja-build qt6-base-dev qt6-charts-dev qt6-declarative-dev libpcap-dev libgl1-mesa-dev libkqueue-dev
       - name: Configure
         run: cmake --preset ${{ matrix.preset }} -DWAREHOUND_WITH_LIBKQUEUE=ON   # kqueue backend tested on Linux too
       - name: Build

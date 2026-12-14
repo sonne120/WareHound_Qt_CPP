@@ -10,6 +10,7 @@
 #include <QElapsedTimer>
 #include <QObject>
 #include <QTimer>
+#include <functional>
 #include <memory>
 
 namespace wh {
@@ -21,14 +22,19 @@ public:
     enum class State { Idle, Capturing };
     Q_ENUM(State)
 
+    // Injected so tests can drive the controller with a fake capture source.
+    using BackendLister = std::function<QList<capture::BackendInfo>()>;
+    using SourceFactory = std::function<std::unique_ptr<capture::ICaptureSource>(const QString &id)>;
+
     explicit CaptureController(QObject *parent = nullptr);
+    CaptureController(BackendLister lister, SourceFactory factory, QObject *parent = nullptr);
     ~CaptureController() override;
 
     PacketTableModel *model() const { return m_model; }
     PacketFilterProxy *proxy() const { return m_proxy; }
     const TrafficStats &stats() const { return m_stats; }
 
-    QList<capture::BackendInfo> backends() const { return capture::CaptureBackendFactory::available(); }
+    QList<capture::BackendInfo> backends() const { return m_lister(); }
     QString backendId() const { return m_backendId; }
     bool setBackend(const QString &id);
     QList<capture::InterfaceInfo> interfaces() const;
@@ -57,6 +63,8 @@ private:
     void onBatch(const QList<Packet> &batch);
     void setState(State s);
 
+    BackendLister                             m_lister;
+    SourceFactory                             m_factory;
     PacketTableModel                         *m_model;
     PacketFilterProxy                        *m_proxy;
     TrafficStats                              m_stats;
